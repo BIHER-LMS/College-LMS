@@ -193,9 +193,10 @@ When a faculty member marks attendance via `POST /api/faculty/attendance/session
 * **Faculty Schedule:** Synchronized view showing the faculty member's personal daily teaching commitments across different batches.
 * **Student Daily View:** The student portal matches real-time period logs against scheduled timetable slots, presenting a clear indicator of completed, active, and upcoming classes.
 
-### 5.4 Digital Content & Assignment Receipts
-* Faculty members upload courseware, syllabus modules, and assignments.
-* When students submit assignments, the system issues a verifiable receipt stamped with a cryptographic SHA-256 hash (e.g. `sha256:0x7a3f8b...`), establishing indisputable proof of submission time.
+### 5.4 Digital Content, Video Streaming & Assignment Receipts
+* **Courseware & Syllabi:** Faculty organize course materials into syllabus topics, uploading lecture notes, slides (PPT/PDF/DOC), MP4 videos, and Markdown notes.
+* **Ad-Free YouTube Video Streaming:** Faculty publish YouTube video lectures with live thumbnail validation and automated oEmbed title resolution. Students stream videos through an isolated `youtube-nocookie.com` embed that strips out third-party advertisements, tracking cookies, and external recommendation distractions, backed by continuous 5-second watch heartbeat telemetry and automatic position resumption.
+* **Cryptographic Assignment Proof:** When students submit assignments, the system issues a verifiable receipt stamped with a cryptographic SHA-256 hash (e.g. `sha256:0x7a3f8b...`), establishing indisputable proof of submission time.
 
 ---
 

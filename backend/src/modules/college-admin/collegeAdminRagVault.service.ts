@@ -21,23 +21,26 @@ export interface VaultDocumentItem {
 }
 
 export class CollegeAdminRagVaultService {
-  private readonly qdrantUrl: string;
-  private readonly qdrantApiKey: string;
   private readonly studentCollectionName: string;
   private readonly hodCollectionName: string;
 
   constructor() {
-    this.qdrantUrl = (
-      process.env.QDRANT_URL ||
-      'https://6d6bd7d5-d85a-4287-ad3d-8b767cb2776c.us-east-1-1.aws.cloud.qdrant.io'
-    ).replace(/\/+$/, '');
-
-    this.qdrantApiKey =
-      process.env.QDRANT_API_KEY ||
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhY2Nlc3MiOiJtIiwic3ViamVjdCI6ImFwaS1rZXk6NGExMTlmNTgtNWI1ZC00YmMyLThiODktZDE0ZjU5YmM3YjQyIn0.Zip7PTB6fuPQ_K8OG5a9IMGlr-n89nuYp1rf2pGkBdE';
-
     this.studentCollectionName = process.env.QDRANT_STUDENT_COLLECTION_NAME || 'student_knowledge_base';
     this.hodCollectionName = process.env.QDRANT_COLLECTION_NAME || 'hod_knowledge_base';
+  }
+
+  private get qdrantUrl(): string {
+    return (process.env.QDRANT_URL || '').replace(/\/+$/, '');
+  }
+
+  private get qdrantApiKey(): string {
+    return process.env.QDRANT_API_KEY || '';
+  }
+
+  private assertQdrantConfigured(): void {
+    if (!this.qdrantUrl || !this.qdrantApiKey) {
+      throw new AppError(503, ErrorCodes.INTERNAL_ERROR, 'Vector RAG database is not configured.');
+    }
   }
 
   /**
@@ -93,6 +96,7 @@ export class CollegeAdminRagVaultService {
     if (!collegeId) {
       throw new AppError(403, ErrorCodes.FORBIDDEN, 'No college ID associated with admin account.');
     }
+    this.assertQdrantConfigured();
 
     const docId = `doc-${collegeId}-${Date.now()}`;
     const pointId = crypto.randomUUID();
@@ -120,7 +124,7 @@ export class CollegeAdminRagVaultService {
     if (data.audience === 'STUDENT' || data.audience === 'ALL') {
       targetCollections.push(this.studentCollectionName);
     }
-    if (data.audience === 'HOD' || data.audience === 'ALL') {
+    if (data.audience === 'HOD' || data.audience === 'FACULTY' || data.audience === 'ALL') {
       targetCollections.push(this.hodCollectionName);
     }
 
@@ -179,7 +183,7 @@ export class CollegeAdminRagVaultService {
    * List all documents uploaded to the Qdrant vault for this specific college.
    */
   public async listDocuments(collegeId: string, category?: string): Promise<VaultDocumentItem[]> {
-    if (!collegeId) {
+    if (!collegeId || !this.qdrantUrl || !this.qdrantApiKey) {
       return [];
     }
 
@@ -258,11 +262,14 @@ export class CollegeAdminRagVaultService {
   }
 
   /**
-   * Delete a document point from Qdrant Cloud.
+   * Delete a document point from Qdrant Cloud strictly within the verified admin's college tenant.
    */
   public async deleteDocument(collegeId: string, pointId: string): Promise<boolean> {
     if (!collegeId || !pointId) {
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'College ID and Point ID are required.');
+    }
+    if (!this.qdrantUrl || !this.qdrantApiKey) {
+      return false;
     }
 
     const collections = [this.studentCollectionName, this.hodCollectionName];
@@ -270,6 +277,31 @@ export class CollegeAdminRagVaultService {
 
     for (const collName of collections) {
       try {
+        // Verify point ownership before deletion so foreign college documents cannot be removed by UUID
+        const checkRes = await fetch(`${this.qdrantUrl}/collections/${collName}/points/scroll`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'api-key': this.qdrantApiKey,
+          },
+          body: JSON.stringify({
+            filter: {
+              must: [
+                { has_id: [pointId] },
+                { key: 'college_id', match: { value: collegeId } },
+              ],
+            },
+            limit: 1,
+            with_payload: false,
+          }),
+        });
+
+        if (!checkRes.ok) continue;
+        const checkData = (await checkRes.json()) as any;
+        if (!checkData?.result?.points || checkData.result.points.length === 0) {
+          continue;
+        }
+
         const res = await fetch(`${this.qdrantUrl}/collections/${collName}/points/delete`, {
           method: 'POST',
           headers: {
@@ -277,7 +309,12 @@ export class CollegeAdminRagVaultService {
             'api-key': this.qdrantApiKey,
           },
           body: JSON.stringify({
-            points: [pointId],
+            filter: {
+              must: [
+                { has_id: [pointId] },
+                { key: 'college_id', match: { value: collegeId } },
+              ],
+            },
           }),
         });
 

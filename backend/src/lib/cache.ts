@@ -10,6 +10,9 @@ export interface CacheStats {
   size: number;
 }
 
+const RESERVED_AUTH_PREFIXES = ['auth_user:', 'actor:', 'faculty_context:', 'student_context:', 'tok:'];
+const MAX_CACHED_VALUE_BYTES = 65_536; // 64 KB guard against lambda RAM pressure
+
 class MemoryCache {
   private store = new Map<string, CacheEntry<any>>();
   private inFlight = new Map<string, Promise<any>>();
@@ -20,6 +23,20 @@ class MemoryCache {
 
   constructor(maxEntries: number = 5000) {
     this.maxEntries = maxEntries;
+  }
+
+  private isAuthKey(key: string): boolean {
+    return RESERVED_AUTH_PREFIXES.some((prefix) => key.startsWith(prefix));
+  }
+
+  private evictNonAuthOldest(): boolean {
+    for (const key of this.store.keys()) {
+      if (!this.isAuthKey(key)) {
+        this.store.delete(key);
+        return true;
+      }
+    }
+    return false;
   }
 
   get<T>(key: string): T | null {
@@ -44,13 +61,20 @@ class MemoryCache {
   }
 
   set<T>(key: string, value: T, ttlSeconds: number = 60): void {
-    // Evict expired entries or oldest if limit reached
+    // Reject oversized feature payloads so large blobs cannot exhaust serverless RAM
+    if (!this.isAuthKey(key) && typeof value === 'string' && value.length > MAX_CACHED_VALUE_BYTES) {
+      return;
+    }
+
+    // Evict expired entries first, then non-auth oldest keys before touching auth entries
     if (this.store.size >= this.maxEntries) {
       this.pruneExpired();
       if (this.store.size >= this.maxEntries) {
-        // Evict oldest inserted entry (first key in Map iterator)
-        const oldestKey = this.store.keys().next().value;
-        if (oldestKey) this.store.delete(oldestKey);
+        const evictedNonAuth = this.evictNonAuthOldest();
+        if (!evictedNonAuth) {
+          const oldestKey = this.store.keys().next().value;
+          if (oldestKey) this.store.delete(oldestKey);
+        }
       }
     }
 

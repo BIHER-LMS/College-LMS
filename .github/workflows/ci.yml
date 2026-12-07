@@ -1,0 +1,65 @@
+name: Aura Academia CI Verification
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+jobs:
+  backend-verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma validate
+      - run: npx prisma generate
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  frontend-verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npm run lint
+      - run: npm run build
+
+  security-static-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for hardcoded API secret literals in source
+        run: |
+          if grep -rnE "gsk_[A-Za-z0-9]{20,}|AIzaSy[A-Za-z0-9_-]{20,}|sb_publishable_[A-Za-z0-9_-]+" backend/src functions/src frontend/src; then
+            echo "ERROR: Hardcoded credential literal detected in source!"
+            exit 1
+          fi
+      - name: Verify new Prisma migrations include RLS enforcement
+        run: |
+          for f in backend/prisma/migrations/*/migration.sql; do
+            if [ "$f" = "backend/prisma/migrations/20260929031542_add_college_profile_fields/migration.sql" ]; then
+              continue
+            fi
+            if grep -qi "CREATE TABLE" "$f" && ! grep -qi "ENABLE ROW LEVEL SECURITY" "$f"; then
+              echo "ERROR: Migration $f creates tables without ENABLE ROW LEVEL SECURITY!"
+              exit 1
+            fi
+          done

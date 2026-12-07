@@ -1,37 +1,30 @@
-import { Router, Response, NextFunction } from 'express';
+import { Router } from 'express';
 import { leaveController } from './leave.controller';
-import { authenticateFirebaseUser, AuthenticatedRequest } from '../../middleware/auth.middleware';
+import { authenticateFirebaseUser, requireUser, AuthenticatedRequest } from '../../middleware/auth.middleware';
+import { requireRole } from '../../middleware/rbac.middleware';
+import { requireTenant } from '../../middleware/tenant.middleware';
 
 const router = Router();
 
-const tryAuthenticateUser = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
-    try {
-      await authenticateFirebaseUser(req, res, () => {});
-    } catch {
-      // Continue
-    }
-  }
-  next();
-};
+router.use(authenticateFirebaseUser, requireUser, requireTenant());
 
 // 1. Student applies for leave
-router.post('/', tryAuthenticateUser, (req, res, next) =>
+router.post('/', requireRole('STUDENT'), (req, res, next) =>
   leaveController.applyLeave(req as AuthenticatedRequest, res, next)
 );
 
 // 2. Student views their own leaves
-router.get('/my', tryAuthenticateUser, (req, res, next) =>
+router.get('/my', requireRole('STUDENT'), (req, res, next) =>
   leaveController.getMyLeaves(req as AuthenticatedRequest, res, next)
 );
 
-// 3. Faculty / Class Incharge views leaves for a class
-router.get('/class/:classId', tryAuthenticateUser, (req, res, next) =>
+// 3. Faculty / Class Incharge views leaves for a class in their tenant
+router.get('/class/:classId', requireRole('FACULTY', 'HOD', 'COLLEGE_ADMIN', 'SUPER_ADMIN'), (req, res, next) =>
   leaveController.getClassLeaves(req as AuthenticatedRequest, res, next)
 );
 
 // 4. Class Incharge reviews (Approve / Reject) a leave
-router.patch('/:id/review', tryAuthenticateUser, (req, res, next) =>
+router.patch('/:id/review', requireRole('FACULTY', 'HOD', 'COLLEGE_ADMIN'), (req, res, next) =>
   leaveController.reviewLeave(req as AuthenticatedRequest, res, next)
 );
 

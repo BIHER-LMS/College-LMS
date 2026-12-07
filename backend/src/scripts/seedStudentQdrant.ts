@@ -7,15 +7,8 @@ import {
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-const QDRANT_URL = (
-  process.env.QDRANT_URL ||
-  'https://6d6bd7d5-d85a-4287-ad3d-8b767cb2776c.us-east-1-1.aws.cloud.qdrant.io'
-).replace(/\/+$/, '');
-
-const QDRANT_API_KEY =
-  process.env.QDRANT_API_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhY2Nlc3MiOiJtIiwic3ViamVjdCI6ImFwaS1rZXk6NGExMTlmNTgtNWI1ZC00YmMyLThiODktZDE0ZjU5YmM3YjQyIn0.Zip7PTB6fuPQ_K8OG5a9IMGlr-n89nuYp1rf2pGkBdE';
-
+const QDRANT_URL = (process.env.QDRANT_URL || '').replace(/\/+$/, '');
+const QDRANT_API_KEY = process.env.QDRANT_API_KEY || '';
 const COLLECTION_NAME =
   process.env.QDRANT_STUDENT_COLLECTION_NAME || 'student_knowledge_base';
 

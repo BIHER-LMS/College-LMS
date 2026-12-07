@@ -416,6 +416,7 @@ model Class {
   name             String
   current_semester Int?      @default(1)
   faculty_uid      String?
+  class_rep_uid    String?
   is_active        Boolean?  @default(true)
   created_at       DateTime? @default(now()) @db.Timestamptz(6)
 
@@ -708,4 +709,150 @@ model Announcement {
 
   @@index([college_id, is_active])
   @@map("announcements")
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Harmonized Raw-SQL Academic Tables & Shared AI Usage Telemetry
+// ═══════════════════════════════════════════════════════════════
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+model FacultyTimetable {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  faculty_uid  String    @db.VarChar(255)
+  day_of_week  String    @db.VarChar(50)
+  period       String    @db.VarChar(50)
+  start_time   String?   @db.VarChar(50)
+  end_time     String?   @db.VarChar(50)
+  class_id     String?   @db.Uuid
+  class_name   String    @db.VarChar(255)
+  subject_id   String?   @db.Uuid
+  subject_name String    @db.VarChar(255)
+  room         String?   @db.VarChar(100)
+  created_at   DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([faculty_uid], map: "idx_faculty_timetables_uid")
+  @@index([class_id], map: "idx_faculty_timetables_class_id")
+  @@map("faculty_timetables")
+}
+
+model FacultyReminder {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  faculty_uid  String    @db.VarChar(255)
+  title        String    @db.VarChar(255)
+  type         String    @default("GENERAL") @db.VarChar(50)
+  class_id     String?   @db.Uuid
+  class_name   String?   @db.VarChar(255)
+  subject_name String?   @db.VarChar(255)
+  due_date     DateTime  @default(dbgenerated("CURRENT_DATE")) @db.Date
+  due_time     String?   @db.VarChar(50)
+  priority     String    @default("MEDIUM") @db.VarChar(20)
+  description  String?
+  status       String    @default("PENDING") @db.VarChar(20)
+  created_at   DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([faculty_uid], map: "idx_faculty_reminders_uid")
+  @@map("faculty_reminders")
+}
+
+model ClassTimetable {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  class_id     String    @db.Uuid
+  day_of_week  String    @db.VarChar(50)
+  period       String    @db.VarChar(50)
+  start_time   String?   @db.VarChar(50)
+  end_time     String?   @db.VarChar(50)
+  subject_name String    @db.VarChar(255)
+  subject_code String?   @db.VarChar(100)
+  faculty_name String?   @db.VarChar(255)
+  room         String?   @db.VarChar(100)
+  created_at   DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([class_id], map: "idx_class_timetables_class_id")
+  @@index([class_id, day_of_week], map: "idx_class_timetables_class_day")
+  @@map("class_timetables")
+}
+
+model AttendanceSession {
+  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  class_id    String             @db.Uuid
+  faculty_uid String             @db.VarChar(255)
+  subject_id  String?            @db.Uuid
+  date        DateTime           @db.Date
+  period      String             @db.VarChar(50)
+  remarks     String?
+  created_at  DateTime?          @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime?          @default(now()) @updatedAt @db.Timestamptz(6)
+
+  records     AttendanceRecord[]
+
+  @@unique([class_id, date, period], map: "uq_attendance_sessions_class_date_period")
+  @@index([class_id, date], map: "idx_attendance_sessions_class_date")
+  @@index([faculty_uid], map: "idx_attendance_sessions_faculty")
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id                    String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  attendance_session_id String            @db.Uuid
+  student_uid           String            @db.VarChar(255)
+  status                AttendanceStatus  @default(PRESENT)
+  remarks               String?
+  created_at            DateTime?         @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime?         @default(now()) @updatedAt @db.Timestamptz(6)
+
+  session               AttendanceSession @relation(fields: [attendance_session_id], references: [id], onDelete: Cascade)
+
+  @@unique([attendance_session_id, student_uid], map: "uq_attendance_records_session_student")
+  @@index([student_uid], map: "idx_attendance_records_student")
+  @@index([attendance_session_id], map: "idx_attendance_records_session")
+  @@map("attendance_records")
+}
+
+model StudentLeave {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  college_id       String    @db.VarChar(255)
+  class_id         String    @db.Uuid
+  student_uid      String    @db.VarChar(255)
+  student_name     String    @db.VarChar(255)
+  register_number  String?   @db.VarChar(100)
+  reason_category  String    @db.VarChar(50)
+  explanation      String
+  from_date        DateTime  @db.Date
+  to_date          DateTime  @db.Date
+  status           String    @default("PENDING") @db.VarChar(50)
+  reviewed_by_uid  String?   @db.VarChar(255)
+  reviewed_by_name String?   @db.VarChar(255)
+  review_remarks   String?
+  reviewed_at      DateTime? @db.Timestamptz(6)
+  created_at       DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([student_uid], map: "idx_student_leaves_student")
+  @@index([class_id], map: "idx_student_leaves_class")
+  @@map("student_leaves")
+}
+
+model AiUsageLog {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  college_id        String
+  user_uid          String
+  feature           String   @db.VarChar(40)
+  model             String   @db.VarChar(80)
+  prompt_tokens     Int      @default(0)
+  completion_tokens Int      @default(0)
+  latency_ms        Int      @default(0)
+  status            String   @db.VarChar(20)
+  created_at        DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([college_id, user_uid, created_at(sort: Desc)], map: "idx_ai_usage_college_day")
+  @@map("ai_usage_logs")
 }

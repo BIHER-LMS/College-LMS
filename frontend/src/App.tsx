@@ -2,6 +2,8 @@ import { useEffect, useState, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { store } from './store';
+import { getPortalRoutes } from './shared/config/routeManifest';
+import { ErrorBoundary } from './shared/components/ErrorBoundary';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import { auth } from './config/firebase';
@@ -232,6 +234,9 @@ function App() {
               <Route path="analytics" element={<AcademicPerformancePage />} />
               <Route path="reports" element={<ReportsAnalyticsPage />} />
               <Route path="audit" element={<AuditExportPage />} />
+              {getPortalRoutes('HOD').map((r) => (
+                <Route key={r.path} path={r.path} element={<ErrorBoundary>{r.element}</ErrorBoundary>} />
+              ))}
             </Route>
 
             {/* Integrated Faculty Portal Module Routes */}
@@ -253,6 +258,9 @@ function App() {
               <Route path="academic" element={<FacultyAcademicYearsPage />} />
               <Route path="semesters" element={<FacultySemestersPage />} />
               <Route path="profile" element={<FacultyProfilePage />} />
+              {getPortalRoutes('FACULTY').map((r) => (
+                <Route key={r.path} path={r.path} element={<ErrorBoundary>{r.element}</ErrorBoundary>} />
+              ))}
             </Route>
 
             {/* Integrated Student Portal Module Routes */}
@@ -274,6 +282,9 @@ function App() {
               <Route path="academic-calendar" element={<StudentAcademicYearsPage />} />
               <Route path="academic-years" element={<StudentAcademicYearsPage />} />
               <Route path="semesters" element={<StudentSemestersPage />} />
+              {getPortalRoutes('STUDENT').map((r) => (
+                <Route key={r.path} path={r.path} element={<ErrorBoundary>{r.element}</ErrorBoundary>} />
+              ))}
             </Route>
           </Routes>
         </Suspense>
