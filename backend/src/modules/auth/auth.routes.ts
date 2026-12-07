@@ -11,12 +11,18 @@ import { ErrorCodes } from '../../utils/response';
 import prisma from '../../config/database';
 import { firebaseAuth } from '../../config/firebase';
 
+import { env } from '../../config/env';
+
 const router = Router();
 
-const FIREBASE_WEB_API_KEY =
-  process.env.VITE_FIREBASE_API_KEY ||
-  process.env.FIREBASE_API_KEY ||
-  '';
+function getFirebaseWebApiKey(): string {
+  return (
+    process.env.VITE_FIREBASE_API_KEY ||
+    process.env.FIREBASE_API_KEY ||
+    env.FIREBASE_API_KEY ||
+    ''
+  );
+}
 
 /**
  * POST /api/auth/register
@@ -138,11 +144,12 @@ router.post(
         }
 
         if (!createdUser) {
-          if (!FIREBASE_WEB_API_KEY) {
+          const firebaseWebApiKey = getFirebaseWebApiKey();
+          if (!firebaseWebApiKey) {
             throw new AppError(503, ErrorCodes.FIREBASE_ERROR, 'Firebase registration fallback is not configured.');
           }
           const fbRes = await fetch(
-            `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FIREBASE_WEB_API_KEY}`,
+            `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${firebaseWebApiKey}`,
             {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -164,7 +171,7 @@ router.post(
 
           if (displayName && fbData.idToken) {
             await fetch(
-              `https://identitytoolkit.googleapis.com/v1/accounts:update?key=${FIREBASE_WEB_API_KEY}`,
+              `https://identitytoolkit.googleapis.com/v1/accounts:update?key=${firebaseWebApiKey}`,
               {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

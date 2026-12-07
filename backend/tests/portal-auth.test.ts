@@ -22,6 +22,7 @@ import { facultyAuthMiddleware, requireFaculty } from '../src/modules/faculty/fa
 import { prisma as hodPrisma } from '../src/modules/hod_temp/config/db';
 import { verifyFirebaseIdToken } from '../src/modules/hod_temp/config/firebase';
 import { requireAuth, requireHOD, type AuthenticatedRequest } from '../src/modules/hod_temp/middleware/authMiddleware';
+import { memoryCache } from '../src/lib/cache';
 
 const faculty = facultyPrisma as any;
 const hod = hodPrisma as any;
@@ -47,20 +48,23 @@ const next = () => vi.fn() as NextFunction;
 
 const originalEnv = process.env.NODE_ENV;
 
+beforeEach(() => {
+  process.env.NODE_ENV = 'production';
+  memoryCache.clear();
+  vi.clearAllMocks();
+  verifyFaculty.mockResolvedValue({ uid: 'verified-uid', email: 'verified@example.com' } as any);
+  verifyHod.mockResolvedValue({ uid: 'verified-uid', email: 'verified@example.com' } as any);
+  faculty.authedUser.findUnique.mockResolvedValue({ ...activeUser('FACULTY'), department });
+  faculty.user.findUnique.mockResolvedValue(null);
+  hod.authedUser.findUnique.mockResolvedValue(activeUser('HOD'));
+  hod.user.findUnique.mockResolvedValue(null);
+  hod.department.findUnique.mockResolvedValue(department);
+  hod.department.findMany.mockResolvedValue([department]);
+});
+
+afterEach(() => { process.env.NODE_ENV = originalEnv; memoryCache.clear(); });
+
 describe('faculty Firebase authentication', () => {
-  beforeEach(() => {
-    process.env.NODE_ENV = 'production';
-    vi.clearAllMocks();
-    verifyFaculty.mockResolvedValue({ uid: 'verified-uid', email: 'verified@example.com' } as any);
-    verifyHod.mockResolvedValue({ uid: 'verified-uid', email: 'verified@example.com' } as any);
-    faculty.authedUser.findUnique.mockResolvedValue({ ...activeUser('FACULTY'), department });
-    faculty.user.findUnique.mockResolvedValue(null);
-    hod.authedUser.findUnique.mockResolvedValue(activeUser('HOD'));
-    hod.user.findUnique.mockResolvedValue(null);
-    hod.department.findUnique.mockResolvedValue(department);
-    hod.department.findMany.mockResolvedValue([department]);
-  });
-  afterEach(() => { process.env.NODE_ENV = originalEnv; });
   it.each(['dev-user-verified-uid', 'verified-uid', 'unsigned.payload.signature'])('rejects unverified bearer %s', async (token) => {
     verifyFaculty.mockRejectedValue(new Error('Invalid signature'));
     const req = request(token);
@@ -123,9 +127,11 @@ describe('faculty Firebase authentication', () => {
     const done = next();
     await facultyAuthMiddleware(request('token'), res, done);
     expect(done).toHaveBeenCalledOnce();
+    memoryCache.clear();
     faculty.user.findUnique.mockResolvedValue({ status: 'SUSPENDED', collegeId, userRoles: [{ role: { name: 'FACULTY', isActive: true } }] });
     await facultyAuthMiddleware(request('token'), res, done);
     expect(res.status).toHaveBeenCalledWith(403);
+    memoryCache.clear();
     faculty.user.findUnique.mockResolvedValue({ status: 'ACTIVE', collegeId, userRoles: [{ role: { name: 'HOD', isActive: true } }] });
     await facultyAuthMiddleware(request('token'), res, done);
     expect(done).toHaveBeenCalledOnce();

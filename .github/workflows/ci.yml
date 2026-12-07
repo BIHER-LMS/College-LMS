@@ -21,6 +21,9 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npx prisma validate
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+          DIRECT_URL: postgresql://ci:ci@localhost:5432/ci
       - run: npx prisma generate
       - run: npx tsc --noEmit
       - run: npm test
@@ -46,10 +49,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check for hardcoded API secret literals in source
+      - name: Check for hardcoded API secret literals in backend & functions (and private LLM keys in frontend)
         run: |
-          if grep -rnE "gsk_[A-Za-z0-9]{20,}|AIzaSy[A-Za-z0-9_-]{20,}|sb_publishable_[A-Za-z0-9_-]+" backend/src functions/src frontend/src; then
-            echo "ERROR: Hardcoded credential literal detected in source!"
+          if grep -rnE "gsk_[A-Za-z0-9]{15,}|eyJhbGci|673375372542419|6N1ry_|d7v6ykai|AIzaSy[A-Za-z0-9_-]{15,}|sb_publishable_[A-Za-z0-9_-]+" backend/src functions/src; then
+            echo "ERROR: Hardcoded credential literal detected in backend/functions source!"
+            exit 1
+          fi
+          if grep -rnE "gsk_[A-Za-z0-9]{15,}|eyJhbGci|6N1ry_" frontend/src; then
+            echo "ERROR: Private backend/AI secret literal detected in frontend/src!"
             exit 1
           fi
       - name: Verify new Prisma migrations include RLS enforcement

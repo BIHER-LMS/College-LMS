@@ -25,6 +25,7 @@ vi.mock('../src/config/env', () => ({
     FIREBASE_PROJECT_ID: 'test-project',
     FIREBASE_CLIENT_EMAIL: 'test@test.iam.gserviceaccount.com',
     FIREBASE_PRIVATE_KEY: 'test-key',
+    FIREBASE_API_KEY: 'test-firebase-web-api-key',
     FRONTEND_URL: 'http://localhost:3000',
     RATE_LIMIT_WINDOW_MS: 900000,
     RATE_LIMIT_MAX_REQUESTS: 100,
