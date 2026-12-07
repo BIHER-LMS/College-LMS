@@ -14,11 +14,23 @@ const repo = new FacultyRepository();
 const service = new FacultyService(repo);
 const controller = new FacultyController(service);
 
-// Enforce authentication on all faculty routes
-router.use(facultyAuthMiddleware);
+// Enforce authentication & faculty role on all faculty portal routes, while
+// allowing HOD alias endpoints (/api/faculty, /api/faculty/:uid/subjects) mounted
+// later on /api to pass through cleanly to requireHODOrAdmin.
+const isHodFacultyAlias = (path: string) =>
+  path === '/' ||
+  /^\/[^/]+\/subjects$/.test(path) ||
+  /^\/[^/]+\/classes\/[^/]+\/subjects\/[^/]+$/.test(path);
 
-// Enforce role = FACULTY / authorized academic staff on all faculty routes
-router.use(requireFaculty);
+router.use((req, res, next) => {
+  if (isHodFacultyAlias(req.path)) return next('router');
+  return facultyAuthMiddleware(req, res, next);
+});
+
+router.use((req, res, next) => {
+  if (isHodFacultyAlias(req.path)) return next('router');
+  return requireFaculty(req, res, next);
+});
 
 // Faculty AI Orchestrator & Tool Endpoints
 router.post('/chat', validate(facultyChatRequestSchema), facultyAiController.chat);

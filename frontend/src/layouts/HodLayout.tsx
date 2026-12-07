@@ -4,6 +4,7 @@ import type { RootState, AppDispatch } from '../store';
 import { fetchHODProfile, fetchHODDashboard } from '../modules/hod/store/slices/hodSlice';
 import { HODProfileModal } from '../modules/hod/components/hod/HODProfileModal';
 import { NavLink, Outlet } from 'react-router-dom';
+import { getPortalNavItems } from '../shared/config/navigationRegistry';
 
 export const HodLayout: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -113,6 +114,23 @@ export const HodLayout: React.FC = () => {
                   }
                 >
                   <span className="material-symbols-outlined text-[18px]">{item.icon}</span>
+                  <span className="truncate">{item.label}</span>
+                </NavLink>
+              ))}
+              {getPortalNavItems('HOD').map((item) => (
+                <NavLink
+                  key={item.id}
+                  to={item.path}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className={({ isActive }) =>
+                    `flex w-full items-center gap-3 px-4 py-2 text-xs font-medium transition-colors ${
+                      isActive
+                        ? 'border-l-2 border-[#d6e3ff] bg-[#213145] text-white'
+                        : 'text-[#b9c7e4] hover:bg-[#213145] hover:text-white'
+                    }`
+                  }
+                >
+                  <span className="material-symbols-outlined text-[18px]">{item.materialIcon}</span>
                   <span className="truncate">{item.label}</span>
                 </NavLink>
               ))}

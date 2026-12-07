@@ -7,10 +7,16 @@ export class AnnouncementController {
   async getAnnouncements(req: Request, res: Response, next: NextFunction) {
     try {
       const authReq = req as AuthenticatedRequest;
-      const userCollegeId = authReq.user?.collegeId;
-      const collegeId = (req.query.college_id as string) || userCollegeId || 'col-1790654578727-zhdd';
+      const isSuperAdmin = authReq.user?.roles?.some((r) => r.name === 'SUPER_ADMIN');
+      const collegeId = isSuperAdmin
+        ? ((req.query.college_id as string) || authReq.user?.collegeId || '')
+        : (authReq.user?.collegeId || '');
 
-      const role = (req.query.role as string) || authReq.user?.roles?.[0]?.name;
+      if (!collegeId && !isSuperAdmin) {
+        return sendError(res, 403, ErrorCodes.TENANT_MISMATCH, 'User is not associated with any college');
+      }
+
+      const role = authReq.user?.roles?.[0]?.name || (req.query.role as string);
       const isClassIncharge = req.query.isClassIncharge === 'true';
       const targetAudience = req.query.targetAudience as string | undefined;
       const category = req.query.category as string | undefined;
@@ -26,7 +32,7 @@ export class AnnouncementController {
         isActiveOnly,
       });
 
-      res.setHeader('Cache-Control', 'public, max-age=10, s-maxage=60, stale-while-revalidate=300');
+      res.setHeader('Cache-Control', 'private, no-cache');
       return sendSuccess(res, data, 200);
     } catch (err) {
       return next(err);
@@ -35,7 +41,14 @@ export class AnnouncementController {
 
   async createAnnouncement(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
-      const collegeId = req.user?.collegeId || (req.body.college_id as string) || 'col-1790654578727-zhdd';
+      const isSuperAdmin = req.user?.roles?.some((r) => r.name === 'SUPER_ADMIN');
+      const collegeId = isSuperAdmin
+        ? ((req.body.college_id as string) || req.user?.collegeId)
+        : req.user?.collegeId;
+
+      if (!collegeId) {
+        return sendError(res, 403, ErrorCodes.TENANT_MISMATCH, 'Tenant college context required');
+      }
 
       const { title, description, image_url, target_audience, category, priority, is_pinned, is_active, expires_at } = req.body;
 
@@ -77,9 +90,14 @@ export class AnnouncementController {
   async updateAnnouncement(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      const collegeId = req.user?.collegeId || (req.body.college_id as string) || 'col-1790654578727-zhdd';
+      const isSuperAdmin = req.user?.roles?.some((r) => r.name === 'SUPER_ADMIN');
+      const collegeId = isSuperAdmin ? ((req.body.college_id as string) || req.user?.collegeId) : req.user?.collegeId;
 
-      const updated = await announcementService.updateAnnouncement(id, collegeId, req.body);
+      if (!collegeId && !isSuperAdmin) {
+        return sendError(res, 403, ErrorCodes.TENANT_MISMATCH, 'Tenant college context required');
+      }
+
+      const updated = await announcementService.updateAnnouncement(id, collegeId || '', req.body);
       if (!updated) {
         return sendError(res, 404, ErrorCodes.NOT_FOUND, 'Announcement not found');
       }
@@ -93,9 +111,14 @@ export class AnnouncementController {
   async deleteAnnouncement(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      const collegeId = (req.query.college_id as string) || req.user?.collegeId || 'col-1790654578727-zhdd';
+      const isSuperAdmin = req.user?.roles?.some((r) => r.name === 'SUPER_ADMIN');
+      const collegeId = isSuperAdmin ? ((req.query.college_id as string) || req.user?.collegeId) : req.user?.collegeId;
 
-      const success = await announcementService.deleteAnnouncement(id, collegeId);
+      if (!collegeId && !isSuperAdmin) {
+        return sendError(res, 403, ErrorCodes.TENANT_MISMATCH, 'Tenant college context required');
+      }
+
+      const success = await announcementService.deleteAnnouncement(id, collegeId || '');
       if (!success) {
         return sendError(res, 404, ErrorCodes.NOT_FOUND, 'Announcement not found or already deleted');
       }

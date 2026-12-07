@@ -1,36 +1,28 @@
-import { Router, Response, NextFunction } from 'express';
+import { Router } from 'express';
 import { announcementController } from './announcement.controller';
-import { authenticateFirebaseUser, AuthenticatedRequest } from '../../middleware/auth.middleware';
+import { authenticateFirebaseUser, requireUser, AuthenticatedRequest } from '../../middleware/auth.middleware';
+import { requireRole } from '../../middleware/rbac.middleware';
+import { requireTenant } from '../../middleware/tenant.middleware';
 
 const router = Router();
 
-// Middleware to extract Firebase user if present without failing the request
-const tryAuthenticateUser = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
-    try {
-      await authenticateFirebaseUser(req, res, () => {});
-    } catch {
-      // Continue even if token is in dev/mock state
-    }
-  }
-  next();
-};
+router.use(authenticateFirebaseUser, requireUser, requireTenant());
 
-// GET announcements: public or authenticated with role/collegeId filters
-router.get('/', tryAuthenticateUser, (req, res, next) =>
+// GET announcements: tenant-scoped for authenticated LMS users
+router.get('/', (req, res, next) =>
   announcementController.getAnnouncements(req, res, next)
 );
 
-// POST, PUT, DELETE: live PostgreSQL operations
-router.post('/', tryAuthenticateUser, (req, res, next) =>
+// POST, PUT, DELETE: restricted to authorized academic/admin roles
+router.post('/', requireRole('COLLEGE_ADMIN', 'HOD', 'FACULTY', 'SUPER_ADMIN'), (req, res, next) =>
   announcementController.createAnnouncement(req as AuthenticatedRequest, res, next)
 );
 
-router.put('/:id', tryAuthenticateUser, (req, res, next) =>
+router.put('/:id', requireRole('COLLEGE_ADMIN', 'HOD', 'FACULTY', 'SUPER_ADMIN'), (req, res, next) =>
   announcementController.updateAnnouncement(req as AuthenticatedRequest, res, next)
 );
 
-router.delete('/:id', tryAuthenticateUser, (req, res, next) =>
+router.delete('/:id', requireRole('COLLEGE_ADMIN', 'HOD', 'FACULTY', 'SUPER_ADMIN'), (req, res, next) =>
   announcementController.deleteAnnouncement(req as AuthenticatedRequest, res, next)
 );
 

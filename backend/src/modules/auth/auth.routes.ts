@@ -16,7 +16,7 @@ const router = Router();
 const FIREBASE_WEB_API_KEY =
   process.env.VITE_FIREBASE_API_KEY ||
   process.env.FIREBASE_API_KEY ||
-  'AIzaSyAeZBGoTLHUwJqJjEUM01KB1SZIdP9mkG8';
+  '';
 
 /**
  * POST /api/auth/register
@@ -138,6 +138,9 @@ router.post(
         }
 
         if (!createdUser) {
+          if (!FIREBASE_WEB_API_KEY) {
+            throw new AppError(503, ErrorCodes.FIREBASE_ERROR, 'Firebase registration fallback is not configured.');
+          }
           const fbRes = await fetch(
             `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FIREBASE_WEB_API_KEY}`,
             {

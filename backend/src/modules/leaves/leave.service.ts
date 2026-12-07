@@ -41,7 +41,10 @@ export class LeaveService {
     }
 
     const studentName = student.display_name || student.email.split('@')[0];
-    const collegeId = student.college_id || 'col-1790654578727-zhdd';
+    if (!student.college_id) {
+      throw new AppError(403, ErrorCodes.TENANT_MISMATCH, 'Student is not associated with any college');
+    }
+    const collegeId = student.college_id;
 
     const rows: any = await prisma.$queryRawUnsafe(
       `

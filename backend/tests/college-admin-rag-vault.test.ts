@@ -4,6 +4,8 @@ import { createVaultDocumentSchema } from '../src/schemas/collegeAdminRagVault.s
 describe('College Admin RAG Vault Service Suite', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.QDRANT_URL = 'https://qdrant.test.local';
+    process.env.QDRANT_API_KEY = 'test-qdrant-mock-key';
   });
 
   describe('Vector Generation & Geometry', () => {

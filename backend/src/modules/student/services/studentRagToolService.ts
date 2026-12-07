@@ -187,10 +187,10 @@ export class StudentRagToolService {
   private readonly groqModel: string;
 
   constructor() {
-    this.qdrantUrl = (process.env.QDRANT_URL || 'https://6d6bd7d5-d85a-4287-ad3d-8b767cb2776c.us-east-1-1.aws.cloud.qdrant.io').replace(/\/+$/, '');
-    this.qdrantApiKey = process.env.QDRANT_API_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhY2Nlc3MiOiJtIiwic3ViamVjdCI6ImFwaS1rZXk6NGExMTlmNTgtNWI1ZC00YmMyLThiODktZDE0ZjU5YmM3YjQyIn0.Zip7PTB6fuPQ_K8OG5a9IMGlr-n89nuYp1rf2pGkBdE';
+    this.qdrantUrl = (process.env.QDRANT_URL || '').replace(/\/+$/, '');
+    this.qdrantApiKey = process.env.QDRANT_API_KEY || '';
     this.qdrantCollectionName = process.env.QDRANT_STUDENT_COLLECTION_NAME || 'student_knowledge_base';
-    this.groqApiKey = process.env.GROQ_API_KEY || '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';
+    this.groqApiKey = process.env.GROQ_API_KEY || '';
     this.groqModel = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
   }
 
@@ -360,15 +360,35 @@ export class StudentRagToolService {
       try {
         const queryVector = this.generateQueryVector(query);
 
-        // Student-safe filter: match authenticated college and allowed categories
-        const filterMust: any[] = [];
+        // Student-safe filter: match authenticated college and permitted audiences only
+        const filterMust: any[] = [
+          {
+            should: [
+              { key: 'audience', match: { value: 'STUDENT' } },
+              { key: 'audience', match: { value: 'ALL' } },
+              { is_empty: { key: 'audience' } },
+              { is_null: { key: 'audience' } },
+            ],
+          },
+        ];
         if (category && category !== 'general') {
           filterMust.push({ key: 'category', match: { value: category } });
+        }
+        if (context.departmentId) {
+          filterMust.push({
+            should: [
+              { key: 'department_id', match: { value: context.departmentId } },
+              { is_empty: { key: 'department_id' } },
+              { is_null: { key: 'department_id' } },
+            ],
+          });
         }
 
         const filterPayload: any = {
           must: filterMust,
           must_not: [
+            { key: 'audience', match: { value: 'HOD' } },
+            { key: 'audience', match: { value: 'FACULTY' } },
             { key: 'audience', match: { value: 'HOD_ONLY' } },
             { key: 'audience', match: { value: 'FACULTY_ONLY' } },
           ],
@@ -412,7 +432,9 @@ export class StudentRagToolService {
           const colId = p.payload?.college_id;
           if (colId && colId !== context.collegeId) return false;
           const aud = p.payload?.audience;
-          if (aud === 'HOD_ONLY' || aud === 'FACULTY_ONLY') return false;
+          if (aud && aud !== 'STUDENT' && aud !== 'ALL') return false;
+          const deptId = p.payload?.department_id;
+          if (deptId && context.departmentId && deptId !== context.departmentId) return false;
           return true;
         });
 
@@ -477,6 +499,10 @@ export class StudentRagToolService {
 
         const pCol = point.payload?.college_id;
         if (pCol && pCol !== context.collegeId) continue;
+        const aud = point.payload?.audience;
+        if (aud && aud !== 'STUDENT' && aud !== 'ALL') continue;
+        const pDept = point.payload?.department_id;
+        if (pDept && context.departmentId && pDept !== context.departmentId) continue;
 
         return {
           documentId: point.payload?.document_id || String(point.id),

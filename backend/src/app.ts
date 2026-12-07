@@ -95,11 +95,13 @@ app.use('/api/student', studentRoutes);
 import hodRoutes from './modules/hod_temp/routes/index';
 import announcementRoutes from './modules/announcements/announcement.routes';
 import leaveRoutes from './modules/leaves/leave.routes';
+import { mountFeatureRoutes } from './modules/featureRoutes';
 app.use('/api', hodRoutes);
 app.use('/api', secureDataRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/announcements', announcementRoutes);
 app.use('/api/leaves', leaveRoutes);
+mountFeatureRoutes(app);
 
 // ─── Error Handling ──────────────────────────────────
 app.use(notFoundHandler);

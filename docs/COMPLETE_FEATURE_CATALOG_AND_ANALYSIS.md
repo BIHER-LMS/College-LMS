@@ -232,7 +232,14 @@ Engineered for classroom teachers and designated Class Incharges.
   * Detailed student profile viewer (`FacultyStudentDetailsPage.tsx`).
 * **My Subjects (`/faculty/subjects`):** Prescribed course syllabus, unit modules, and reference textbooks.
 * **Learning Content Repository (`/faculty/content`):**
-  * Upload lecture notes, slides, lab manuals, and PDFs via Cloudinary cloud storage.
+  * **Multi-Format Courseware:** Upload and publish lecture PPTs, PDFs, Word documents, MP4 videos, rich Markdown notes, and **YouTube Video Lectures**.
+  * **YouTube URL Ingestion & Preview:**
+    * Universal regex-based URL parser supporting standard `watch?v=`, shortened `youtu.be/`, YouTube Shorts (`shorts/`), live events (`live/`), mobile (`m.`), and embed links.
+    * Real-time video validation with video ID badge and high-resolution thumbnail preview (`img.youtube.com`).
+    * **Automated Title Fetching:** One-click metadata extraction via YouTube oEmbed API to auto-fill lecture titles without requiring API keys.
+    * **In-Modal Test Player:** Inline video player allowing faculty to verify playback and ensure the video is not restricted before publishing.
+    * **Ad-Free Student Stream Indicator:** Verifies that students will stream the video via the privacy-enhanced `youtube-nocookie.com` domain with ads and distractions suppressed.
+  * **In-App LMS Preview:** Embedded modal player for reviewing course materials (Office Online & Google Docs viewer for PPT/DOC, PDF reader, Markdown viewer, and privacy-enhanced YouTube player).
 * **Learning Analytics (`/faculty/analytics`):** Student performance tracking and assessment analytics.
 * **Assignments Hub (`/faculty/assignments`):** Create, publish, and evaluate student coursework with rubrics.
 * **Master Timetable (`/faculty/timetable`):** Weekly teaching schedule with room assignments.
@@ -260,7 +267,20 @@ A student-centric terminal providing authoritative academic tracking, attendance
   * 1-Click verified attendance transcript download.
 * **Weekly Class Timetable (`/student/timetable`):** Period-by-period class schedule with faculty names and classroom venues.
 * **Enrolled Subjects (`/student/subjects`):** Complete course catalog for the active semester with syllabus breakdowns.
-* **Digital Courseware (`/student/content`):** Access lecture notes, presentations, and supplementary reading uploaded by faculty.
+* **Digital Courseware & Video Lectures (`/student/content`):**
+  * Access lecture slides, documents, Markdown notes, and **Ad-Free YouTube Video Streams**.
+  * **Visual Video Cards:** Course topics render YouTube resources with high-resolution video thumbnail previews, hover play buttons, estimated duration chips, and green `Ad-Free Stream` status badges.
+  * **Ad-Free Educational Streaming:**
+    * Streams YouTube content through the privacy-enhanced domain (`https://www.youtube-nocookie.com`).
+    * Suppresses 3rd-party advertisements, tracking cookies, video annotations (`iv_load_policy=3`), and non-course external video recommendations (`rel=0`).
+    * Surfaces an active `Ad-Free Educational Streaming` protection banner with live protected mode indicator.
+  * **Granular Learning Telemetry:**
+    * YouTube IFrame Player API integration (`window.YT.Player`) with seamless fallback.
+    * Auto-resumes playback from the student's last recorded position (`lastPositionSeconds`).
+    * 5-second watch heartbeat recording real-time view time and delta seconds.
+    * Real-time telemetry event stream: `PLAY`, `PAUSE`, `SEEK`, `REWIND`, `COMPLETE`.
+    * Variable playback speed selector (`0.75x`, `1.0x`, `1.25x`, `1.5x`, `2.0x`).
+    * Real-time watch time counter (minutes) and progress percentage with 1-click `Mark Complete`.
 * **Assignments & Submissions (`/student/assignments`):**
   * View pending assignments with due dates and rubrics.
   * Drag-and-drop file upload for submission.
@@ -337,10 +357,36 @@ Integrated end-to-end between students, faculty mentors, and HODs (`backend/src/
 
 ### 12.1 Content Management System
 * **Cloud File Ingestion (`POST /api/upload`):** Powered by Cloudinary cloud storage with automated MIME-type validation and size restrictions.
-* **Digital Repository:** Faculty categorize materials by Subject, Module number, and Content Type (Lecture Slides, Notes, Lab Manuals, Syllabus Copies).
-* **Multi-Format Markdown & Code Viewer:** Built-in viewer supporting GitHub Flavored Markdown, code syntax highlighting, KaTeX math rendering, and file downloads.
+* **Digital Repository:** Faculty categorize materials by Subject, Module number, and Content Type (`PDF`, `PPT`, `DOC`, `MARKDOWN`, `VIDEO`, `YOUTUBE`).
+* **Multi-Format Document Viewer:** Built-in in-app viewer supporting Microsoft Office Online and Google Docs Viewer for PPT/DOC, native PDF toolbar, and syntax-highlighted GitHub Flavored Markdown with KaTeX math rendering.
 
-### 12.2 Assignment Submission & Cryptographic Proof
+### 12.2 Ad-Free YouTube Video Streaming & Telemetry Engine
+Aura Academia provides a privacy-first, distraction-free YouTube video streaming architecture engineered specifically for higher-education learning environments:
+
+1. **Faculty Ingestion Pipeline:**
+   * Universal URL normalizer supporting 7 YouTube URL permutations (`watch?v=`, `youtu.be/`, `shorts/`, `live/`, `embed/`, mobile `m.`, and `youtube-nocookie.com`).
+   * Instant client-side video ID extraction (`[\w-]{11}`) with live thumbnail preview (`https://img.youtube.com/vi/{id}/hqdefault.jpg`).
+   * Zero-config metadata resolution via YouTube oEmbed endpoint to automatically populate lecture titles without requiring Google Cloud API keys.
+   * In-modal test playback sandbox for pre-publication validation.
+
+2. **Student Ad-Free & Distraction-Free Streaming:**
+   * **Domain Isolation:** Embedded using `https://www.youtube-nocookie.com` to prevent third-party tracking cookies and targeted advertising.
+   * **Distraction Suppression:**
+     * `rel=0`: Constrains related video suggestions strictly to the institutional/channel context, eliminating algorithmic distraction loops.
+     * `modestbranding=1`: Removes prominent YouTube logo overlays from the player controls.
+     * `iv_load_policy=3`: Suppresses disruptive pop-up annotations, subscribe cards, and end-screen promotions.
+     * `playsinline=1`: Prevents mobile browsers from forcefully launching the external native YouTube app.
+   * **Ad-Free Protected Mode Banner:** Surfaces visual status confirmation that advertising and trackers are suppressed.
+
+3. **Continuous Engagement & Telemetry Tracking:**
+   * Powered by the YouTube IFrame API (`window.YT.Player`) attached to the stream container.
+   * **Position Persistence:** Automatically reads `lastPositionSeconds` from the student's progress record and seeks directly to where the student left off.
+   * **5-Second Heartbeat:** Emits recurring `TIME_UPDATE` events dispatching active watch time deltas to `/api/student/content/:id/events`.
+   * **State Transition Logging:** Automatically captures `PLAY`, `PAUSE`, `SEEK`, `REWIND`, and `COMPLETE` states.
+   * **Speed Normalization:** Player rate selector (`0.75x` to `2.0x`) synchronized with telemetry duration calculations.
+   * **Completion Milestone:** Automatically sets completion to $100\%$ upon reaching the video conclusion or via student manual confirmation.
+
+### 12.3 Assignment Submission & Cryptographic Proof
 * Students submit lab reports and homework assignments via direct file upload.
 * **SHA-256 Receipt Stamp:** Generates a cryptographic SHA-256 hash receipt (e.g. `sha256:0x8f3c9e...`) stored on the submission record. Guarantees immutable proof of timely turn-in.
 
@@ -544,6 +590,14 @@ The repository includes a standalone motion graphics video generation studio (`m
 * `PATCH /api/faculty/profile` — Updates phone, address, bio.
 * `POST /api/faculty/chat` — Faculty AI Assistant chat endpoint.
 * `GET  /api/faculty/ai/tools` — Metadata for all 19 canonical faculty tools.
+* `GET  /api/faculty/content/topics` — Lists course syllabus topics and attached learning materials.
+* `POST /api/faculty/content/topics` — Creates a new syllabus topic.
+* `PUT  /api/faculty/content/topics/:id` — Updates syllabus topic title and description.
+* `DELETE /api/faculty/content/topics/:id` — Deletes syllabus topic and attached resources.
+* `GET  /api/faculty/content` — Lists learning materials for an assigned class and subject.
+* `POST /api/faculty/content` — Publishes YouTube lectures (`contentType: 'YOUTUBE'`) or Markdown notes.
+* `POST /api/faculty/content/upload` — Uploads and attaches PPT, PDF, DOC, or MP4 materials.
+* `DELETE /api/faculty/content/:id` — Deletes learning content material.
 
 ### 18.5 HOD Departmental Endpoints (`/api/hod/*` & `/api/*`)
 * `GET  /api/departments` — Department details.
@@ -573,6 +627,10 @@ The repository includes a standalone motion graphics video generation studio (`m
 * `GET  /api/student/timetable` — Class master timetable slots.
 * `GET  /api/student/attendance` — Complete attendance summary, subject breakdown, and period logs.
 * `POST /api/student/ai/chat` — Student AI Academic Assistant chat endpoint.
+* `GET  /api/student/content` — Lists courseware topics, contents, and student completion progress.
+* `GET  /api/student/content/:id` — Fetches content details and logs initial view.
+* `POST /api/student/content/:id/events` — Dispatches video learning telemetry (`TIME_UPDATE`, `PLAY`, `PAUSE`, `SEEK`, `COMPLETE`).
+* `GET  /api/student/content/:id/download` — Generates authorized, signed download URL for permitted materials.
 
 ### 18.7 Leave Management Endpoints (`/api/leaves/*`)
 * `POST  /api/leaves/apply` — Student submits leave request.

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { NavLink, useNavigate, Outlet } from 'react-router-dom';
 import { useStudent } from '../hooks/useStudent';
 import { auth } from '../../../config/firebase';
+import { getPortalNavItems } from '../../../shared/config/navigationRegistry';
 
 export const StudentLayout: React.FC = () => {
   const navigate = useNavigate();
@@ -81,6 +82,22 @@ export const StudentLayout: React.FC = () => {
                 }
               >
                 <span className="material-symbols-outlined text-[1.25rem]">{item.icon}</span>
+                <span>{item.label}</span>
+              </NavLink>
+            ))}
+            {getPortalNavItems('STUDENT').map((item) => (
+              <NavLink
+                key={item.id}
+                to={item.path}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
+                    isActive
+                      ? 'bg-[#162740] text-white shadow-xs'
+                      : 'text-slate-400 hover:text-white hover:bg-[#112035]'
+                  }`
+                }
+              >
+                <span className="material-symbols-outlined text-[1.25rem]">{item.materialIcon}</span>
                 <span>{item.label}</span>
               </NavLink>
             ))}
@@ -170,6 +187,23 @@ export const StudentLayout: React.FC = () => {
                     }
                   >
                     <span className="material-symbols-outlined text-[1.2rem]">{item.icon}</span>
+                    <span>{item.label}</span>
+                  </NavLink>
+                ))}
+                {getPortalNavItems('STUDENT').map((item) => (
+                  <NavLink
+                    key={item.id}
+                    to={item.path}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium ${
+                        isActive
+                          ? 'bg-[#162740] text-white'
+                          : 'text-slate-400 hover:text-white hover:bg-[#112035]'
+                      }`
+                    }
+                  >
+                    <span className="material-symbols-outlined text-[1.2rem]">{item.materialIcon}</span>
                     <span>{item.label}</span>
                   </NavLink>
                 ))}

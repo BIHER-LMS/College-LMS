@@ -65,9 +65,10 @@ export class AnnouncementService {
     const createdByUid = input.created_by_uid || null;
     const createdByName = input.created_by_name || 'College Administration';
 
-    const effectiveCollegeId = (collegeId && collegeId !== 'undefined' && collegeId !== 'default')
-      ? collegeId
-      : 'col-1790654578727-zhdd';
+    if (!collegeId || collegeId === 'undefined' || collegeId === 'default') {
+      throw new Error('Valid collegeId is required to create an announcement');
+    }
+    const effectiveCollegeId = collegeId;
 
     try {
       const rows: any = await prisma.$queryRawUnsafe(
@@ -135,7 +136,7 @@ export class AnnouncementService {
               category, priority, is_pinned, is_active, expires_at,
               created_by_uid, created_by_name, created_at, updated_at
             FROM announcements
-            WHERE ($1 = '' OR $1 = 'default' OR college_id = $1 OR college_id = 'default' OR college_id IS NULL)
+            WHERE ($1 = '' OR college_id = $1)
           `;
           const params: any[] = [collegeId || ''];
           let paramIndex = 2;
@@ -239,11 +240,16 @@ export class AnnouncementService {
         params.push(input.expires_at ? new Date(input.expires_at) : null);
       }
 
+      const tenantScoped = Boolean(collegeId);
+      if (tenantScoped) {
+        params.push(collegeId);
+      }
+
       const rows: any = await prisma.$queryRawUnsafe(
         `
         UPDATE announcements
         SET ${updates.join(', ')}
-        WHERE id = $1::uuid
+        WHERE id = $1::uuid${tenantScoped ? ` AND college_id = $${paramIdx}` : ''}
         RETURNING
           id, college_id, title, description, image_url, target_audience,
           category, priority, is_pinned, is_active, expires_at,
@@ -263,12 +269,18 @@ export class AnnouncementService {
     }
   }
 
-  async deleteAnnouncement(id: string, _collegeId?: string): Promise<boolean> {
+  async deleteAnnouncement(id: string, collegeId?: string): Promise<boolean> {
     try {
-      const res: any = await prisma.$executeRawUnsafe(
-        `DELETE FROM announcements WHERE id = $1::uuid`,
-        id
-      );
+      const res: any = collegeId
+        ? await prisma.$executeRawUnsafe(
+            `DELETE FROM announcements WHERE id = $1::uuid AND college_id = $2`,
+            id,
+            collegeId
+          )
+        : await prisma.$executeRawUnsafe(
+            `DELETE FROM announcements WHERE id = $1::uuid`,
+            id
+          );
       if (res > 0) {
         memoryCache.delPattern(/^announcements:/);
         return true;

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { getPortalNavItems } from '../shared/config/navigationRegistry';
 import {
   LayoutDashboard,
   Building2,
@@ -164,6 +165,23 @@ export const FacultyLayout: React.FC = () => {
                   </NavLink>
                 );
               })}
+              {getPortalNavItems('FACULTY').map((item) => (
+                <NavLink
+                  key={item.id}
+                  to={item.path}
+                  onClick={() => setSidebarOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center space-x-3 px-3 py-2 rounded text-xs font-medium transition-all ${
+                      isActive
+                        ? 'bg-[#15203D] text-white border-l-4 border-blue-500 font-semibold pl-2.5'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-[#111B38]'
+                    }`
+                  }
+                >
+                  <span className="material-symbols-outlined text-[16px] text-slate-400">{item.materialIcon}</span>
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
             </nav>
           </div>
 

@@ -2,11 +2,12 @@ import { Response, NextFunction } from 'express';
 import { leaveService } from './leave.service';
 import { sendSuccess, sendError, ErrorCodes } from '../../utils/response';
 import { AuthenticatedRequest } from '../../middleware/auth.middleware';
+import prisma from '../../config/database';
 
 export class LeaveController {
   async applyLeave(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
-      const studentUid = req.firebaseUid || req.user?.firebaseUid || req.user?.id || (req.body.student_uid as string);
+      const studentUid = req.user?.firebaseUid || req.firebaseUid;
       if (!studentUid) {
         return sendError(res, 401, ErrorCodes.UNAUTHORIZED, 'Authentication required to apply for leave');
       }
@@ -27,7 +28,7 @@ export class LeaveController {
 
   async getMyLeaves(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
-      const studentUid = req.firebaseUid || req.user?.firebaseUid || req.user?.id || (req.query.student_uid as string);
+      const studentUid = req.user?.firebaseUid || req.firebaseUid;
       if (!studentUid) {
         return sendError(res, 401, ErrorCodes.UNAUTHORIZED, 'Authentication required');
       }
@@ -46,6 +47,17 @@ export class LeaveController {
         return sendError(res, 400, ErrorCodes.VALIDATION_ERROR, 'classId is required');
       }
 
+      const isSuperAdmin = req.user?.roles?.some((r) => r.name === 'SUPER_ADMIN');
+      if (!isSuperAdmin) {
+        const cls = await prisma.class.findUnique({
+          where: { id: classId },
+          include: { batch: { include: { program: { include: { department: true } } } } },
+        });
+        if (!cls || cls.batch?.program?.department?.college_id !== req.user?.collegeId) {
+          return sendError(res, 404, ErrorCodes.NOT_FOUND, 'Class not found in your college');
+        }
+      }
+
       const date = req.query.date as string | undefined;
       const status = req.query.status as string | undefined;
 
@@ -59,7 +71,7 @@ export class LeaveController {
   async reviewLeave(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      const facultyUid = req.firebaseUid || req.user?.firebaseUid || req.user?.id || (req.body.faculty_uid as string);
+      const facultyUid = req.user?.firebaseUid || req.firebaseUid;
       if (!facultyUid) {
         return sendError(res, 401, ErrorCodes.UNAUTHORIZED, 'Faculty authentication required');
       }

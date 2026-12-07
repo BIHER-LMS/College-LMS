@@ -2,14 +2,16 @@ import * as functions from 'firebase-functions';
 import { createClient } from '@supabase/supabase-js';
 
 // Setup Supabase Client
-const supabaseUrl = process.env.SUPABASE_URL || 'https://lmnbsauvjqursjxocsgf.supabase.co';
-// WARNING: Since this runs in a backend environment, it's safe to use the Service Role Key here
-// Or at least the Anon key if RLS allows deletion (which it might).
-const supabaseKey = process.env.SUPABASE_ANON_KEY || 'sb_publishable_kUszCv6Cdq8rZgD-v7gY6w_DEkQ9pZA';
-const supabase = createClient(supabaseUrl, supabaseKey);
+const supabaseUrl = process.env.SUPABASE_URL || '';
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
+const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
 
 export const syncUserDeletion = functions.auth.user().onDelete(async (user) => {
   const uid = user.uid;
+  if (!supabase) {
+    console.warn(`Supabase credentials not configured; skipped syncUserDeletion for ${uid}.`);
+    return;
+  }
   console.log(`User ${uid} deleted in Firebase, deleting from Supabase...`);
 
   try {
