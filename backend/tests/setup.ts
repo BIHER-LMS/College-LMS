@@ -33,6 +33,19 @@ vi.mock('../src/config/env', () => ({
   },
 }));
 
+vi.mock('../src/modules/hod_temp/config/env', () => ({
+  env: {
+    NODE_ENV: 'test',
+    PORT: 3001,
+    DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
+    JWT_SECRET: 'test-hod-jwt-secret-key-2026-secure-token',
+    CLIENT_URL: 'http://localhost:5173',
+    FIREBASE_PROJECT_ID: 'test-project',
+    FIREBASE_CLIENT_EMAIL: 'test@test.iam.gserviceaccount.com',
+    FIREBASE_PRIVATE_KEY: 'test-key',
+  },
+}));
+
 // ─── Mock Prisma Client ──────────────────────────────
 vi.mock('../src/config/database', () => {
   const mockPrisma = {
