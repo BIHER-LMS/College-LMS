@@ -65,6 +65,7 @@ export const ResearchProjectsPage: React.FC = () => {
   const departments = research?.departments ?? [];
   const defaultDepartmentId = research?.defaultDepartmentId ?? null;
   const directoryUsers = research?.directoryUsers ?? [];
+  const myClassStudents = research?.myClassStudents ?? [];
   const departmentOverview = research?.departmentOverview ?? null;
   const loadingProjects = research?.loadingProjects ?? false;
   const creatingProject = research?.creatingProject ?? false;
@@ -133,14 +134,16 @@ export const ResearchProjectsPage: React.FC = () => {
             Citation Explorer
           </button>
 
-          <button
-            type="button"
-            onClick={() => setIsCreateOpen(true)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-on-primary text-label-md font-semibold hover:bg-primary-container transition-colors shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            New Research Project
-          </button>
+          {isFacultyOrHod && (
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(true)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-on-primary text-label-md font-semibold hover:bg-primary-container transition-colors shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              New Research Project
+            </button>
+          )}
         </div>
       </div>
 
@@ -288,20 +291,26 @@ export const ResearchProjectsPage: React.FC = () => {
           <div className="w-12 h-12 rounded-2xl bg-primary-fixed text-primary flex items-center justify-center mx-auto">
             <FolderGit2 className="w-6 h-6" />
           </div>
-          <h3 className="font-headline-sm text-on-surface">No Research Projects Found</h3>
+          <h3 className="font-headline-sm text-on-surface">
+            {isFacultyOrHod ? 'No Research Projects Found' : 'No Research Projects Assigned Yet'}
+          </h3>
           <p className="text-body-sm text-on-surface-variant max-w-md mx-auto">
-            {scope === 'my'
-              ? 'Start a new research or capstone project, invite co-authors, and pair with a faculty mentor.'
+            {!isFacultyOrHod
+              ? 'Your Class Incharge can create a research project, add you to the team, and assign your project role.'
+              : scope === 'my'
+              ? 'Create a research or capstone project, add students from your class, and assign project roles.'
               : 'No matching projects appear in this view yet.'}
           </p>
-          <button
-            type="button"
-            onClick={() => setIsCreateOpen(true)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-on-primary text-label-md font-semibold hover:bg-primary-container"
-          >
-            <Plus className="w-4 h-4" />
-            Create First Project
-          </button>
+          {isFacultyOrHod && (
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(true)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-on-primary text-label-md font-semibold hover:bg-primary-container"
+            >
+              <Plus className="w-4 h-4" />
+              Create First Project
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -390,16 +399,19 @@ export const ResearchProjectsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Project Creation Modal */}
-      <CreateProjectModal
-        isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
-        departments={departments}
-        defaultDepartmentId={defaultDepartmentId}
-        directoryUsers={directoryUsers}
-        isSubmitting={creatingProject}
-        onSubmit={handleCreateProject}
-      />
+      {/* Project Creation Modal (Class Incharge / Faculty / HOD only) */}
+      {isFacultyOrHod && (
+        <CreateProjectModal
+          isOpen={isCreateOpen}
+          onClose={() => setIsCreateOpen(false)}
+          departments={departments}
+          defaultDepartmentId={defaultDepartmentId}
+          directoryUsers={directoryUsers}
+          myClassStudents={myClassStudents}
+          isSubmitting={creatingProject}
+          onSubmit={handleCreateProject}
+        />
+      )}
     </div>
   );
 };

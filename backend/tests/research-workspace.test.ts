@@ -18,7 +18,14 @@ const { mockPrisma, mockStorage, mockAiGateway } = vi.hoisted(() => {
     },
     $queryRawUnsafe: vi.fn(),
     $executeRawUnsafe: vi.fn(),
-    $transaction: vi.fn((fn: (tx: any) => Promise<any>) => fn(prismaObj)),
+    $transaction: (() => {
+      let txChain: Promise<any> = Promise.resolve();
+      return vi.fn((fn: (tx: any) => Promise<any>) => {
+        const next = txChain.then(() => fn(prismaObj));
+        txChain = next.catch(() => {});
+        return next;
+      });
+    })(),
   };
 
   return {
@@ -113,8 +120,24 @@ describe('Research & Innovation Workspace API & Security Tests', () => {
     expect(res.status).toBe(401);
   });
 
-  it('creates a research project with owner, mentor, co-authors, and 5 default milestones', async () => {
+  it('blocks STUDENT users from creating research projects (403)', async () => {
     mockAuthenticatedActor({ uid: 'student-lead', collegeId: 'col-1', role: 'STUDENT' });
+
+    const res = await request(testApp)
+      .post('/api/research/projects')
+      .set('Authorization', 'Bearer valid-token')
+      .send({
+        title: 'Unauthorized Student Project',
+        abstract: 'Students should only view projects they are added to by their Class Incharge.',
+        domain: 'Artificial Intelligence',
+        departmentId: DEPT_ID,
+      });
+
+    expect(res.status).toBe(403);
+  });
+
+  it('allows Class Incharge / Faculty to create a research project with owner, mentor, co-authors, and 5 default milestones', async () => {
+    mockAuthenticatedActor({ uid: 'faculty-incharge', collegeId: 'col-1', role: 'FACULTY' });
     mockPrisma.department.findFirst.mockResolvedValue({ id: DEPT_ID, name: 'Computer Science', code: 'CSE' });
     mockPrisma.authedUser.findFirst.mockResolvedValue({ uid: 'fac-kavitha' });
     mockPrisma.authedUser.findMany.mockResolvedValue([{ uid: 'student-peer-1' }]);
@@ -124,7 +147,7 @@ describe('Research & Innovation Workspace API & Security Tests', () => {
         id: PROJECT_ID,
         college_id: 'col-1',
         department_id: DEPT_ID,
-        owner_uid: 'student-lead',
+        owner_uid: 'faculty-incharge',
         mentor_faculty_uid: 'fac-kavitha',
         title: 'Edge-AI Crop Disease Detector',
         domain: 'Computer Vision & IoT',
@@ -155,8 +178,8 @@ describe('Research & Innovation Workspace API & Security Tests', () => {
     expect(res.body.data.myRole).toBe('OWNER');
     expect(res.body.data.memberCount).toBe(3);
     expect(res.body.data.milestoneCount).toBe(5);
-    // OWNER + MENTOR + 1 CO_AUTHOR + 5 default milestones = 8 execute calls
-    expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledTimes(8);
+    // Batched multi-row inserts: 1 for members + 1 for 5 default milestones
+    expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledTimes(2);
   });
 
   it('blocks non-member IDOR access and cross-college project access', async () => {

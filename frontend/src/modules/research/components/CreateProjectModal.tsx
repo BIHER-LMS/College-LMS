@@ -21,6 +21,7 @@ interface CreateProjectModalProps {
   departments: ResearchDepartmentOption[];
   defaultDepartmentId: string | null;
   directoryUsers: ResearchDirectoryUser[];
+  myClassStudents?: ResearchDirectoryUser[];
   isSubmitting: boolean;
   onSubmit: (payload: CreateResearchProjectPayload) => Promise<void>;
 }
@@ -42,6 +43,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   departments,
   defaultDepartmentId,
   directoryUsers,
+  myClassStudents = [],
   isSubmitting,
   onSubmit,
 }) => {
@@ -55,6 +57,8 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   const [peerSearch, setPeerSearch] = useState('');
   const [mentorSearch, setMentorSearch] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
+  const [localSubmitting, setLocalSubmitting] = useState(false);
+  const busy = isSubmitting || localSubmitting;
 
   useEffect(() => {
     if (isOpen) {
@@ -77,7 +81,12 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
 
   const candidatePeers = useMemo(() => {
     const q = peerSearch.trim().toLowerCase();
-    return directoryUsers
+    // Prioritize Class Incharge's own class students when available
+    const sourcePool =
+      myClassStudents.length > 0
+        ? myClassStudents
+        : directoryUsers;
+    return sourcePool
       .filter((u) => u.uid !== mentorFacultyUid)
       .filter(
         (u) =>
@@ -86,13 +95,18 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
           u.email.toLowerCase().includes(q) ||
           (u.registerNumber || '').toLowerCase().includes(q),
       )
-      .slice(0, 18);
-  }, [directoryUsers, mentorFacultyUid, peerSearch]);
+      .slice(0, 25);
+  }, [directoryUsers, myClassStudents, mentorFacultyUid, peerSearch]);
 
-  const selectedPeerObjects = useMemo(
-    () => directoryUsers.filter((u) => coAuthorUids.includes(u.uid)),
-    [directoryUsers, coAuthorUids],
-  );
+  const selectedPeerObjects = useMemo(() => {
+    const combined = [...myClassStudents, ...directoryUsers];
+    const seen = new Set<string>();
+    return combined.filter((u) => {
+      if (!coAuthorUids.includes(u.uid) || seen.has(u.uid)) return false;
+      seen.add(u.uid);
+      return true;
+    });
+  }, [directoryUsers, myClassStudents, coAuthorUids]);
 
   if (!isOpen) return null;
 
@@ -127,6 +141,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
       return;
     }
 
+    setLocalSubmitting(true);
     try {
       await onSubmit({
         title: title.trim(),
@@ -146,6 +161,8 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
       setMentorSearch('');
     } catch (err: any) {
       setLocalError(err?.message || 'Unable to create research project.');
+    } finally {
+      setLocalSubmitting(false);
     }
   };
 
@@ -448,22 +465,28 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
             </div>
           </label>
 
+          {localError && (
+            <div className="rounded-xl border border-error/30 bg-error-container px-4 py-2.5 text-xs font-medium text-on-error-container">
+              {localError}
+            </div>
+          )}
+
           {/* Footer Actions */}
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-outline-variant/30">
             <button
               type="button"
               onClick={onClose}
-              disabled={isSubmitting}
-              className="px-4 py-2 rounded-xl border border-outline-variant text-label-md text-on-surface hover:bg-surface-container-low transition-colors"
+              disabled={busy}
+              className="px-4 py-2 rounded-xl border border-outline-variant text-label-md text-on-surface hover:bg-surface-container-low transition-colors disabled:opacity-60"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={busy}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-on-primary text-label-md font-semibold hover:bg-primary-container transition-colors disabled:opacity-60 shadow-sm"
             >
-              {isSubmitting ? (
+              {busy ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
                   Creating Workspace...

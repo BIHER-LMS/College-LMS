@@ -30,11 +30,23 @@ export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 export type CitationProvider = (typeof CITATION_PROVIDERS)[number];
 export type ResearchAiMode = (typeof AI_ASSIST_MODES)[number];
 
+export interface ResearchCustomRoleDTO {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string | null;
+  permissionsLevel: 'CO_AUTHOR' | 'REVIEWER';
+  createdByUid: string;
+  createdAt: string;
+}
+
 export interface ResearchProjectMemberDTO {
   id: string;
   projectId: string;
   userUid: string;
   memberRole: MemberRole;
+  customRoleId?: string | null;
+  customRoleName?: string | null;
   joinedAt: string;
   displayName: string;
   email: string;
@@ -138,6 +150,7 @@ export interface ResearchProjectSummaryDTO {
 
 export interface ResearchProjectDetailDTO extends ResearchProjectSummaryDTO {
   abstract: string;
+  customRoles: ResearchCustomRoleDTO[];
   members: ResearchProjectMemberDTO[];
   milestones: ResearchMilestoneDTO[];
   documents: ResearchDocumentDTO[];
@@ -145,8 +158,15 @@ export interface ResearchProjectDetailDTO extends ResearchProjectSummaryDTO {
   notes: ResearchNoteDTO[];
 }
 
-export const uuidParamSchema = z.object({
+export const uuidParamSchema = z
+  .object({
+    id: z.string().uuid('Invalid project ID'),
+  })
+  .passthrough();
+
+export const roleIdParamSchema = z.object({
   id: z.string().uuid('Invalid project ID'),
+  roleId: z.string().uuid('Invalid role ID'),
 });
 
 export const docIdParamSchema = z.object({
@@ -159,6 +179,7 @@ export const createProjectSchema = z
     abstract: z.string().trim().min(10, 'Abstract must be at least 10 characters').max(10_000),
     domain: z.string().trim().min(2, 'Research domain is required').max(100),
     departmentId: z.string().uuid('Invalid department ID').optional(),
+    classId: z.string().uuid('Invalid class ID').optional().nullable(),
     mentorFacultyUid: z.string().trim().min(1).max(128).optional().nullable(),
     coAuthorUids: z.array(z.string().trim().min(1).max(128)).max(10).optional().default([]),
     seedDefaultMilestones: z.boolean().optional().default(true),
@@ -183,16 +204,26 @@ export const listProjectsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).optional().default(20),
 });
 
+export const createCustomRoleSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Role name must be at least 2 characters').max(60),
+    description: z.string().trim().max(200).optional(),
+    permissionsLevel: z.enum(['CO_AUTHOR', 'REVIEWER']).optional().default('CO_AUTHOR'),
+  })
+  .strict();
+
 export const addMemberSchema = z
   .object({
     userUid: z.string().trim().min(1).max(128),
     memberRole: z.enum(['CO_AUTHOR', 'MENTOR', 'REVIEWER']),
+    customRoleId: z.string().uuid().optional().nullable(),
   })
   .strict();
 
 export const updateMemberRoleSchema = z
   .object({
     memberRole: z.enum(['CO_AUTHOR', 'REVIEWER']),
+    customRoleId: z.string().uuid().optional().nullable(),
   })
   .strict();
 
@@ -299,5 +330,6 @@ export const researchAiAssistSchema = z
 export const directoryQuerySchema = z.object({
   role: z.enum(['STUDENT', 'FACULTY', 'HOD', 'ALL']).optional().default('ALL'),
   departmentId: z.string().uuid().optional(),
+  myClassOnly: z.preprocess((v) => v === 'true' || v === true, z.boolean()).optional().default(false),
   q: z.string().trim().max(100).optional(),
 });

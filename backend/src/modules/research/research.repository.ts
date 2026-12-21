@@ -8,6 +8,7 @@ import type {
   MilestoneStatus,
   ProjectStatus,
   ResearchCitationDTO,
+  ResearchCustomRoleDTO,
   ResearchDocumentDTO,
   ResearchDocumentVersionDTO,
   ResearchMilestoneDTO,
@@ -203,14 +204,31 @@ export class ResearchRepository {
 
   async searchCollegeDirectory(
     collegeId: string,
-    filters: { role?: 'STUDENT' | 'FACULTY' | 'HOD' | 'ALL'; departmentId?: string; q?: string },
+    filters: {
+      role?: 'STUDENT' | 'FACULTY' | 'HOD' | 'ALL';
+      departmentId?: string;
+      myClassOnly?: boolean;
+      actorUid?: string;
+      q?: string;
+    },
   ) {
     const where: any = {
       college_id: collegeId,
       approval_status: 'APPROVED',
     };
 
-    if (filters.role && filters.role !== 'ALL') {
+    if (filters.myClassOnly && filters.actorUid) {
+      const classRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT id FROM classes WHERE faculty_uid = $1 AND is_active IS NOT FALSE`,
+        filters.actorUid,
+      );
+      const classIds = Array.isArray(classRows) ? classRows.map((c) => c.id).filter(Boolean) : [];
+      if (classIds.length === 0) {
+        return [];
+      }
+      where.class_id = { in: classIds };
+      where.role = 'STUDENT';
+    } else if (filters.role && filters.role !== 'ALL') {
       where.role = filters.role;
     } else {
       where.role = { in: ['STUDENT', 'FACULTY', 'HOD'] };
@@ -247,6 +265,7 @@ export class ResearchRepository {
     collegeId: string;
     ownerUid: string;
     departmentId: string;
+    classId?: string | null;
     title: string;
     abstract: string;
     domain: string;
@@ -254,31 +273,7 @@ export class ResearchRepository {
     coAuthorUids: string[];
     seedDefaultMilestones: boolean;
   }): Promise<ResearchProjectSummaryDTO> {
-    // Verify department belongs to college
-    const dept = await prisma.department.findFirst({
-      where: { id: params.departmentId, college_id: params.collegeId, is_active: true },
-      select: { id: true, name: true, code: true },
-    });
-    if (!dept) {
-      throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'Selected department does not belong to your college');
-    }
-
-    // Verify mentor belongs to college and is FACULTY or HOD
-    if (params.mentorFacultyUid) {
-      const mentor = await prisma.authedUser.findFirst({
-        where: {
-          uid: params.mentorFacultyUid,
-          college_id: params.collegeId,
-          role: { in: ['FACULTY', 'HOD'] },
-        },
-        select: { uid: true },
-      });
-      if (!mentor) {
-        throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'Selected mentor must be an active Faculty/HOD in your college');
-      }
-    }
-
-    // Deduplicate & verify co-authors belong to same college
+    // Deduplicate co-authors before parallel verification
     const uniqueCoAuthors = Array.from(
       new Set(
         params.coAuthorUids.filter(
@@ -287,35 +282,60 @@ export class ResearchRepository {
       ),
     );
 
-    if (uniqueCoAuthors.length > 0) {
-      const matched = await prisma.authedUser.findMany({
-        where: {
-          uid: { in: uniqueCoAuthors },
-          college_id: params.collegeId,
-        },
-        select: { uid: true },
-      });
-      if (matched.length !== uniqueCoAuthors.length) {
-        throw new AppError(
-          400,
-          ErrorCodes.VALIDATION_ERROR,
-          'One or more invited co-authors do not belong to your college',
-        );
-      }
+    // Run department, mentor, and co-author checks concurrently
+    const [dept, mentor, matchedCoAuthors] = await Promise.all([
+      prisma.department.findFirst({
+        where: { id: params.departmentId, college_id: params.collegeId, is_active: true },
+        select: { id: true, name: true, code: true },
+      }),
+      params.mentorFacultyUid
+        ? prisma.authedUser.findFirst({
+            where: {
+              uid: params.mentorFacultyUid,
+              college_id: params.collegeId,
+              role: { in: ['FACULTY', 'HOD'] },
+            },
+            select: { uid: true },
+          })
+        : Promise.resolve(null),
+      uniqueCoAuthors.length > 0
+        ? prisma.authedUser.findMany({
+            where: {
+              uid: { in: uniqueCoAuthors },
+              college_id: params.collegeId,
+            },
+            select: { uid: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    if (!dept) {
+      throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'Selected department does not belong to your college');
+    }
+    if (params.mentorFacultyUid && !mentor) {
+      throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'Selected mentor must be an active Faculty/HOD in your college');
+    }
+    if (uniqueCoAuthors.length > 0 && matchedCoAuthors.length !== uniqueCoAuthors.length) {
+      throw new AppError(
+        400,
+        ErrorCodes.VALIDATION_ERROR,
+        'One or more invited co-authors do not belong to your college',
+      );
     }
 
     const createdProject = await prisma.$transaction(async (tx: any) => {
       const rows: any[] = await tx.$queryRawUnsafe(
         `
         INSERT INTO research_projects (
-          college_id, department_id, owner_uid, mentor_faculty_uid,
+          college_id, department_id, class_id, owner_uid, mentor_faculty_uid,
           title, abstract, domain, status, current_version, created_at, updated_at
         )
-        VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, 'PROPOSAL', 1, NOW(), NOW())
-        RETURNING id, college_id, department_id, owner_uid, mentor_faculty_uid, title, domain, status, current_version, created_at, updated_at
+        VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, 'PROPOSAL', 1, NOW(), NOW())
+        RETURNING id, college_id, department_id, class_id, owner_uid, mentor_faculty_uid, title, domain, status, current_version, created_at, updated_at
         `,
         params.collegeId,
         params.departmentId,
+        params.classId ?? null,
         params.ownerUid,
         params.mentorFacultyUid ?? null,
         params.title,
@@ -328,58 +348,53 @@ export class ResearchRepository {
         throw new AppError(500, ErrorCodes.INTERNAL_ERROR, 'Failed to create research project');
       }
 
-      // Add OWNER
+      // Batch insert OWNER, MENTOR, and CO_AUTHOR members in 1 round-trip
+      const memberRows: Array<{ uid: string; role: string }> = [
+        { uid: params.ownerUid, role: 'OWNER' },
+      ];
+      if (params.mentorFacultyUid && params.mentorFacultyUid !== params.ownerUid) {
+        memberRows.push({ uid: params.mentorFacultyUid, role: 'MENTOR' });
+      }
+      for (const coUid of uniqueCoAuthors) {
+        memberRows.push({ uid: coUid, role: 'CO_AUTHOR' });
+      }
+
+      const memberPlaceholders: string[] = [];
+      const memberArgs: any[] = [proj.id];
+      memberRows.forEach((m, i) => {
+        const base = i * 2 + 2;
+        memberPlaceholders.push(`($1::uuid, $${base}, $${base + 1}, NOW())`);
+        memberArgs.push(m.uid, m.role);
+      });
+
       await tx.$executeRawUnsafe(
         `
         INSERT INTO research_project_members (project_id, user_uid, member_role, joined_at)
-        VALUES ($1::uuid, $2, 'OWNER', NOW())
+        VALUES ${memberPlaceholders.join(', ')}
         ON CONFLICT (project_id, user_uid) DO NOTHING
         `,
-        proj.id,
-        params.ownerUid,
+        ...memberArgs,
       );
 
-      // Add MENTOR if distinct from owner
-      if (params.mentorFacultyUid && params.mentorFacultyUid !== params.ownerUid) {
+      // Batch insert all 5 academic milestones in 1 round-trip
+      if (params.seedDefaultMilestones && DEFAULT_MILESTONES.length > 0) {
+        const msPlaceholders: string[] = [];
+        const msArgs: any[] = [proj.id];
+        DEFAULT_MILESTONES.forEach((m, i) => {
+          const base = i * 2 + 2;
+          msPlaceholders.push(`($1::uuid, $${base}, $${base + 1}, 'PENDING', NOW(), NOW())`);
+          msArgs.push(m.title, m.description);
+        });
+
         await tx.$executeRawUnsafe(
           `
-          INSERT INTO research_project_members (project_id, user_uid, member_role, joined_at)
-          VALUES ($1::uuid, $2, 'MENTOR', NOW())
-          ON CONFLICT (project_id, user_uid) DO NOTHING
+          INSERT INTO research_milestones (
+            project_id, title, description, status, created_at, updated_at
+          )
+          VALUES ${msPlaceholders.join(', ')}
           `,
-          proj.id,
-          params.mentorFacultyUid,
+          ...msArgs,
         );
-      }
-
-      // Add CO_AUTHOR members
-      for (const coUid of uniqueCoAuthors) {
-        await tx.$executeRawUnsafe(
-          `
-          INSERT INTO research_project_members (project_id, user_uid, member_role, joined_at)
-          VALUES ($1::uuid, $2, 'CO_AUTHOR', NOW())
-          ON CONFLICT (project_id, user_uid) DO NOTHING
-          `,
-          proj.id,
-          coUid,
-        );
-      }
-
-      // Seed structured academic milestones
-      if (params.seedDefaultMilestones) {
-        for (const m of DEFAULT_MILESTONES) {
-          await tx.$executeRawUnsafe(
-            `
-            INSERT INTO research_milestones (
-              project_id, title, description, status, created_at, updated_at
-            )
-            VALUES ($1::uuid, $2, $3, 'PENDING', NOW(), NOW())
-            `,
-            proj.id,
-            m.title,
-            m.description,
-          );
-        }
       }
 
       return proj;
@@ -571,22 +586,18 @@ export class ResearchRepository {
   }
 
   async getProjectDetail(projectId: string, access: ProjectAccessContext): Promise<ResearchProjectDetailDTO> {
-    const [memberRows, milestoneRows, docRows, citationRows, noteRows]: [
-      any[],
-      any[],
-      any[],
-      any[],
-      any[],
-    ] = await Promise.all([
+    const [memberRows, milestoneRows, docRows, citationRows, noteRows, roleRows] = (await Promise.all([
       prisma.$queryRawUnsafe(
         `
         SELECT
-          m.id, m.project_id, m.user_uid, m.member_role, m.joined_at,
+          m.id, m.project_id, m.user_uid, m.member_role, m.custom_role_id, m.joined_at,
+          r.name AS custom_role_name,
           COALESCE(u.display_name, split_part(u.email, '@', 1)) AS display_name,
           COALESCE(u.email, '') AS email,
           u.role AS user_role,
           u.register_number
         FROM research_project_members m
+        LEFT JOIN research_project_roles r ON r.id = m.custom_role_id
         LEFT JOIN authed_users u ON u.uid = m.user_uid
         WHERE m.project_id = $1::uuid
         ORDER BY
@@ -643,7 +654,16 @@ export class ResearchRepository {
         `,
         projectId,
       ),
-    ]);
+      prisma.$queryRawUnsafe(
+        `
+        SELECT id, project_id, name, description, permissions_level, created_by_uid, created_at
+        FROM research_project_roles
+        WHERE project_id = $1::uuid
+        ORDER BY created_at ASC
+        `,
+        projectId,
+      ),
+    ])) as [any[], any[], any[], any[], any[], any[]];
 
     const docIds = docRows.map((d) => d.id);
     const versionRows: any[] =
@@ -682,11 +702,23 @@ export class ResearchRepository {
       versionsByDoc.set(v.document_id, list);
     }
 
+    const customRoles: ResearchCustomRoleDTO[] = (Array.isArray(roleRows) ? roleRows : []).map((r) => ({
+      id: r.id,
+      projectId: r.project_id,
+      name: r.name,
+      description: r.description ?? null,
+      permissionsLevel: (r.permissions_level === 'REVIEWER' ? 'REVIEWER' : 'CO_AUTHOR') as 'CO_AUTHOR' | 'REVIEWER',
+      createdByUid: r.created_by_uid,
+      createdAt: new Date(r.created_at).toISOString(),
+    }));
+
     const members: ResearchProjectMemberDTO[] = memberRows.map((m) => ({
       id: m.id,
       projectId: m.project_id,
       userUid: m.user_uid,
       memberRole: m.member_role as MemberRole,
+      customRoleId: m.custom_role_id ?? null,
+      customRoleName: m.custom_role_name ?? null,
       joinedAt: new Date(m.joined_at).toISOString(),
       displayName: m.display_name,
       email: m.email,
@@ -742,6 +774,7 @@ export class ResearchRepository {
       noteCount: notes.length,
       createdAt: access.project.createdAt,
       updatedAt: access.project.updatedAt,
+      customRoles,
       members,
       milestones,
       documents,
@@ -831,11 +864,52 @@ export class ResearchRepository {
     });
   }
 
+  async createCustomRole(
+    projectId: string,
+    createdByUid: string,
+    input: { name: string; description?: string; permissionsLevel: 'CO_AUTHOR' | 'REVIEWER' },
+  ): Promise<ResearchCustomRoleDTO> {
+    const rows: any[] = await prisma.$queryRawUnsafe(
+      `
+      INSERT INTO research_project_roles (project_id, name, description, permissions_level, created_by_uid, created_at)
+      VALUES ($1::uuid, $2, $3, $4, $5, NOW())
+      ON CONFLICT (project_id, name) DO UPDATE
+        SET description = EXCLUDED.description,
+            permissions_level = EXCLUDED.permissions_level
+      RETURNING id, project_id, name, description, permissions_level, created_by_uid, created_at
+      `,
+      projectId,
+      input.name,
+      input.description ?? null,
+      input.permissionsLevel,
+      createdByUid,
+    );
+    const r = rows[0];
+    return {
+      id: r.id,
+      projectId: r.project_id,
+      name: r.name,
+      description: r.description ?? null,
+      permissionsLevel: r.permissions_level,
+      createdByUid: r.created_by_uid,
+      createdAt: new Date(r.created_at).toISOString(),
+    };
+  }
+
+  async deleteCustomRole(projectId: string, roleId: string): Promise<void> {
+    await prisma.$executeRawUnsafe(
+      `DELETE FROM research_project_roles WHERE id = $1::uuid AND project_id = $2::uuid`,
+      roleId,
+      projectId,
+    );
+  }
+
   async addMember(
     projectId: string,
     collegeId: string,
     userUid: string,
     memberRole: 'CO_AUTHOR' | 'MENTOR' | 'REVIEWER',
+    customRoleId: string | null = null,
   ): Promise<ResearchProjectMemberDTO> {
     const user = await prisma.authedUser.findFirst({
       where: { uid: userUid, college_id: collegeId },
@@ -848,19 +922,40 @@ export class ResearchRepository {
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'Only Faculty or HOD users can be assigned as Mentor');
     }
 
+    let resolvedMemberRole = memberRole;
+    let resolvedCustomRoleId: string | null = null;
+    let resolvedCustomRoleName: string | null = null;
+
+    if (customRoleId && memberRole !== 'MENTOR') {
+      const roleRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT id, name, permissions_level FROM research_project_roles WHERE id = $1::uuid AND project_id = $2::uuid`,
+        customRoleId,
+        projectId,
+      );
+      if (!roleRows[0]) {
+        throw new AppError(404, ErrorCodes.NOT_FOUND, 'Custom project role not found');
+      }
+      resolvedCustomRoleId = roleRows[0].id;
+      resolvedCustomRoleName = roleRows[0].name;
+      resolvedMemberRole = roleRows[0].permissions_level;
+    }
+
     const rows: any[] = await prisma.$transaction(async (tx: any) => {
       const res = await tx.$queryRawUnsafe(
         `
-        INSERT INTO research_project_members (project_id, user_uid, member_role, joined_at)
-        VALUES ($1::uuid, $2, $3, NOW())
-        ON CONFLICT (project_id, user_uid) DO UPDATE SET member_role = EXCLUDED.member_role
-        RETURNING id, project_id, user_uid, member_role, joined_at
+        INSERT INTO research_project_members (project_id, user_uid, member_role, custom_role_id, joined_at)
+        VALUES ($1::uuid, $2, $3, $4::uuid, NOW())
+        ON CONFLICT (project_id, user_uid) DO UPDATE
+          SET member_role = EXCLUDED.member_role,
+              custom_role_id = EXCLUDED.custom_role_id
+        RETURNING id, project_id, user_uid, member_role, custom_role_id, joined_at
         `,
         projectId,
         userUid,
-        memberRole,
+        resolvedMemberRole,
+        resolvedCustomRoleId,
       );
-      if (memberRole === 'MENTOR') {
+      if (resolvedMemberRole === 'MENTOR') {
         await tx.$executeRawUnsafe(
           `DELETE FROM research_project_members WHERE project_id = $1::uuid AND member_role = 'MENTOR' AND user_uid <> $2`,
           projectId,
@@ -881,6 +976,8 @@ export class ResearchRepository {
       projectId: m.project_id,
       userUid: m.user_uid,
       memberRole: m.member_role,
+      customRoleId: m.custom_role_id ?? resolvedCustomRoleId,
+      customRoleName: resolvedCustomRoleName,
       joinedAt: new Date(m.joined_at).toISOString(),
       displayName: user.display_name || user.email.split('@')[0],
       email: user.email,
@@ -912,22 +1009,43 @@ export class ResearchRepository {
     targetUserUid: string,
     ownerUid: string,
     newRole: 'CO_AUTHOR' | 'REVIEWER',
+    customRoleId: string | null = null,
   ): Promise<ResearchProjectMemberDTO> {
     if (targetUserUid === ownerUid) {
       throw new AppError(400, ErrorCodes.VALIDATION_ERROR, 'Use ownership transfer to change the project owner role');
+    }
+
+    let resolvedMemberRole = newRole;
+    let resolvedCustomRoleId: string | null = null;
+    let resolvedCustomRoleName: string | null = null;
+
+    if (customRoleId) {
+      const roleRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT id, name, permissions_level FROM research_project_roles WHERE id = $1::uuid AND project_id = $2::uuid`,
+        customRoleId,
+        projectId,
+      );
+      if (!roleRows[0]) {
+        throw new AppError(404, ErrorCodes.NOT_FOUND, 'Custom project role not found');
+      }
+      resolvedCustomRoleId = roleRows[0].id;
+      resolvedCustomRoleName = roleRows[0].name;
+      resolvedMemberRole = roleRows[0].permissions_level;
     }
 
     const rows: any[] = await prisma.$transaction(async (tx: any) => {
       const updated = await tx.$queryRawUnsafe(
         `
         UPDATE research_project_members
-        SET member_role = $3
+        SET member_role = $3,
+            custom_role_id = $4::uuid
         WHERE project_id = $1::uuid AND user_uid = $2
-        RETURNING id, project_id, user_uid, member_role, joined_at
+        RETURNING id, project_id, user_uid, member_role, custom_role_id, joined_at
         `,
         projectId,
         targetUserUid,
-        newRole,
+        resolvedMemberRole,
+        resolvedCustomRoleId,
       );
       if (!updated[0]) {
         throw new AppError(404, ErrorCodes.NOT_FOUND, 'Project member not found');
@@ -951,6 +1069,8 @@ export class ResearchRepository {
       projectId: m.project_id,
       userUid: m.user_uid,
       memberRole: m.member_role as MemberRole,
+      customRoleId: m.custom_role_id ?? resolvedCustomRoleId,
+      customRoleName: resolvedCustomRoleName,
       joinedAt: new Date(m.joined_at).toISOString(),
       displayName: user?.display_name || user?.email?.split('@')[0] || targetUserUid,
       email: user?.email || '',
@@ -1341,7 +1461,7 @@ export class ResearchRepository {
       };
     }
 
-    const [statusRows, milestoneRows, mentorRows]: [any[], any[], any[]] = await Promise.all([
+    const [statusRows, milestoneRows, mentorRows] = (await Promise.all([
       prisma.$queryRawUnsafe(
         `
         SELECT status, COUNT(*)::int AS count
@@ -1380,7 +1500,7 @@ export class ResearchRepository {
         collegeId,
         departmentId,
       ),
-    ]);
+    ])) as [any[], any[], any[]];
 
     const byStatus: Record<string, number> = {};
     let totalProjects = 0;

@@ -198,7 +198,8 @@ describe('Research Team Management & Faculty Mentor Assignment', () => {
       .mockResolvedValueOnce([]) // milestones
       .mockResolvedValueOnce([]) // docs
       .mockResolvedValueOnce([]) // citations
-      .mockResolvedValueOnce([]); // notes
+      .mockResolvedValueOnce([]) // notes
+      .mockResolvedValueOnce([]); // customRoles
     mockPrisma.$executeRawUnsafe.mockResolvedValue(1);
 
     const okRes = await request(testApp)
@@ -232,7 +233,8 @@ describe('Research Team Management & Faculty Mentor Assignment', () => {
       .mockResolvedValueOnce([]) // milestones
       .mockResolvedValueOnce([]) // docs
       .mockResolvedValueOnce([]) // citations
-      .mockResolvedValueOnce([]); // notes
+      .mockResolvedValueOnce([]) // notes
+      .mockResolvedValueOnce([]); // customRoles
     mockPrisma.authedUser.findFirst.mockResolvedValueOnce({ uid: 'fac-new' });
     mockPrisma.$executeRawUnsafe.mockResolvedValue(1);
 

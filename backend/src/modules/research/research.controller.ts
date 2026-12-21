@@ -10,6 +10,7 @@ import {
   addVerifiedCitationSchema,
   assignMentorSchema,
   citationLookupQuerySchema,
+  createCustomRoleSchema,
   createMilestoneSchema,
   createNoteSchema,
   createProjectSchema,
@@ -17,6 +18,7 @@ import {
   docIdParamSchema,
   listProjectsQuerySchema,
   researchAiAssistSchema,
+  roleIdParamSchema,
   transferOwnershipSchema,
   updateMemberRoleSchema,
   updateMilestoneSchema,
@@ -111,6 +113,29 @@ export class ResearchController {
       const patch = updateProjectSchema.parse(req.body);
       const updated = await researchService.updateProject(id, actor, patch);
       sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async createCustomRole(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const actor = requireActor(req);
+      const { id } = uuidParamSchema.parse(req.params);
+      const body = createCustomRoleSchema.parse(req.body);
+      const role = await researchService.createCustomRole(id, actor, body);
+      sendSuccess(res, role, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async deleteCustomRole(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const actor = requireActor(req);
+      const { id, roleId } = roleIdParamSchema.parse(req.params);
+      await researchService.deleteCustomRole(id, roleId, actor);
+      sendSuccess(res, { deleted: true });
     } catch (err) {
       next(err);
     }

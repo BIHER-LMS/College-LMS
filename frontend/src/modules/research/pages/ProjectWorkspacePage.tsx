@@ -67,6 +67,7 @@ export const ProjectWorkspacePage: React.FC = () => {
   const project = research?.activeProject ?? null;
   const loadingDetail = research?.loadingDetail ?? false;
   const directoryUsers = research?.directoryUsers ?? [];
+  const myClassStudents = research?.myClassStudents ?? [];
   const citationLookup = research?.citationLookup ?? null;
   const lookingUpCitations = research?.lookingUpCitations ?? false;
   const error = research?.error ?? null;
@@ -479,16 +480,26 @@ export const ProjectWorkspacePage: React.FC = () => {
           <div className="lg:col-span-5">
             <TeamMembersPanel
               members={project.members}
+              customRoles={project.customRoles || []}
               ownerUid={project.ownerUid}
               mentorFacultyUid={project.mentorFacultyUid}
               myRole={project.myRole}
               directoryUsers={directoryUsers}
+              myClassStudents={myClassStudents}
+              onCreateRole={async (payload) => {
+                await researchApi.createCustomRole(project.id, payload);
+                await reloadProject();
+              }}
+              onDeleteRole={async (roleId) => {
+                await researchApi.deleteCustomRole(project.id, roleId);
+                await reloadProject();
+              }}
               onAddMember={async (payload) => {
                 await researchApi.addMember(project.id, payload);
                 await reloadProject();
               }}
-              onUpdateMemberRole={async (uid, role) => {
-                await researchApi.updateMemberRole(project.id, uid, role);
+              onUpdateMemberRole={async (uid, role, customRoleId) => {
+                await researchApi.updateMemberRole(project.id, uid, role, customRoleId);
                 await reloadProject();
               }}
               onAssignMentor={async (mentorFacultyUid) => {

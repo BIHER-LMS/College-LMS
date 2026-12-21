@@ -12,6 +12,7 @@ import type {
   ProjectStatus,
   ResearchAiMode,
   ResearchCitationDTO,
+  ResearchCustomRoleDTO,
   ResearchDocumentDTO,
   ResearchDocumentVersionDTO,
   ResearchMilestoneDTO,
@@ -84,7 +85,11 @@ export class ResearchService {
     if (!profile.collegeId) {
       throw new AppError(403, ErrorCodes.TENANT_MISMATCH, 'User is not associated with any college');
     }
-    const departments = await researchRepository.listCollegeDepartments(profile.collegeId);
+    const departments = await memoryCache.getOrSet(
+      `res:depts:${profile.collegeId}`,
+      () => researchRepository.listCollegeDepartments(profile.collegeId!),
+      120,
+    );
     return {
       defaultDepartmentId: profile.departmentId,
       departments,
@@ -93,13 +98,26 @@ export class ResearchService {
 
   async getDirectory(
     actor: UnifiedActorContext,
-    filters: { role?: 'STUDENT' | 'FACULTY' | 'HOD' | 'ALL'; departmentId?: string; q?: string },
+    filters: { role?: 'STUDENT' | 'FACULTY' | 'HOD' | 'ALL'; departmentId?: string; myClassOnly?: boolean; q?: string },
   ) {
     const profile = await researchRepository.resolveActorProfile(actor);
     if (!profile.collegeId) {
       throw new AppError(403, ErrorCodes.TENANT_MISMATCH, 'User is not associated with any college');
     }
-    const users = await researchRepository.searchCollegeDirectory(profile.collegeId, filters);
+    const fetchUsers = () =>
+      researchRepository.searchCollegeDirectory(profile.collegeId!, {
+        ...filters,
+        actorUid: actor.firebaseUid,
+      });
+
+    const users = filters.q?.trim()
+      ? await fetchUsers()
+      : await memoryCache.getOrSet(
+          `res:dir:${profile.collegeId}:${filters.role || 'ALL'}:${filters.myClassOnly ? actor.firebaseUid : 'all'}:${filters.departmentId || 'all'}`,
+          fetchUsers,
+          60,
+        );
+
     return users.map((u) => ({
       uid: u.uid,
       email: u.email,
@@ -128,11 +146,23 @@ export class ResearchService {
       abstract: string;
       domain: string;
       departmentId?: string;
+      classId?: string | null;
       mentorFacultyUid?: string | null;
       coAuthorUids: string[];
       seedDefaultMilestones: boolean;
     },
   ): Promise<ResearchProjectSummaryDTO> {
+    const isFacultyOrAbove = actor.roles.some((r) =>
+      ['FACULTY', 'HOD', 'COLLEGE_ADMIN', 'SUPER_ADMIN'].includes(r),
+    );
+    if (!isFacultyOrAbove) {
+      throw new AppError(
+        403,
+        ErrorCodes.INSUFFICIENT_ROLE,
+        'Only Class Incharge, Faculty, or HOD can create research projects',
+      );
+    }
+
     const profile = await researchRepository.resolveActorProfile(actor);
     if (!profile.collegeId) {
       throw new AppError(403, ErrorCodes.TENANT_MISMATCH, 'User is not associated with any college');
@@ -151,6 +181,7 @@ export class ResearchService {
       collegeId: profile.collegeId,
       ownerUid: actor.firebaseUid,
       departmentId,
+      classId: input.classId ?? null,
       title: input.title,
       abstract: input.abstract,
       domain: input.domain,
@@ -242,10 +273,51 @@ export class ResearchService {
     return this.getProjectById(projectId, actor);
   }
 
+  async createCustomRole(
+    projectId: string,
+    actor: UnifiedActorContext,
+    input: { name: string; description?: string; permissionsLevel: 'CO_AUTHOR' | 'REVIEWER' },
+  ): Promise<ResearchCustomRoleDTO> {
+    const profile = await researchRepository.resolveActorProfile(actor);
+    const access = await researchRepository.getProjectAccess(projectId, actor, profile);
+    const canManageRoles =
+      access.memberRole === 'OWNER' ||
+      access.memberRole === 'MENTOR' ||
+      access.isHodOfDept;
+    if (!canManageRoles) {
+      throw new AppError(
+        403,
+        ErrorCodes.FORBIDDEN,
+        'Only project Owner, Class Incharge / Mentor, or HOD can create project roles',
+      );
+    }
+    const created = await researchRepository.createCustomRole(projectId, actor.firebaseUid, input);
+    this.invalidateProjectCache(access.project.collegeId, projectId);
+    return created;
+  }
+
+  async deleteCustomRole(projectId: string, roleId: string, actor: UnifiedActorContext): Promise<void> {
+    const profile = await researchRepository.resolveActorProfile(actor);
+    const access = await researchRepository.getProjectAccess(projectId, actor, profile);
+    const canManageRoles =
+      access.memberRole === 'OWNER' ||
+      access.memberRole === 'MENTOR' ||
+      access.isHodOfDept;
+    if (!canManageRoles) {
+      throw new AppError(
+        403,
+        ErrorCodes.FORBIDDEN,
+        'Only project Owner, Class Incharge / Mentor, or HOD can delete project roles',
+      );
+    }
+    await researchRepository.deleteCustomRole(projectId, roleId);
+    this.invalidateProjectCache(access.project.collegeId, projectId);
+  }
+
   async addMember(
     projectId: string,
     actor: UnifiedActorContext,
-    input: { userUid: string; memberRole: 'CO_AUTHOR' | 'MENTOR' | 'REVIEWER' },
+    input: { userUid: string; memberRole: 'CO_AUTHOR' | 'MENTOR' | 'REVIEWER'; customRoleId?: string | null },
   ): Promise<ResearchProjectMemberDTO> {
     const profile = await researchRepository.resolveActorProfile(actor);
     const access = await researchRepository.getProjectAccess(projectId, actor, profile);
@@ -261,6 +333,7 @@ export class ResearchService {
       access.project.collegeId,
       input.userUid,
       input.memberRole,
+      input.customRoleId ?? null,
     );
     this.invalidateProjectCache(access.project.collegeId, projectId);
     return member;
@@ -270,7 +343,7 @@ export class ResearchService {
     projectId: string,
     targetUserUid: string,
     actor: UnifiedActorContext,
-    input: { memberRole: 'CO_AUTHOR' | 'REVIEWER' },
+    input: { memberRole: 'CO_AUTHOR' | 'REVIEWER'; customRoleId?: string | null },
   ): Promise<ResearchProjectMemberDTO> {
     const profile = await researchRepository.resolveActorProfile(actor);
     const access = await researchRepository.getProjectAccess(projectId, actor, profile);
@@ -281,6 +354,7 @@ export class ResearchService {
       targetUserUid,
       access.project.ownerUid,
       input.memberRole,
+      input.customRoleId ?? null,
     );
     this.invalidateProjectCache(access.project.collegeId, projectId);
     return updated;

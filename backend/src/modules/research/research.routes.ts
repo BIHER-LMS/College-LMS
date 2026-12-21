@@ -13,6 +13,7 @@ import {
   addVerifiedCitationSchema,
   assignMentorSchema,
   citationLookupQuerySchema,
+  createCustomRoleSchema,
   createMilestoneSchema,
   createNoteSchema,
   createProjectSchema,
@@ -20,6 +21,7 @@ import {
   docIdParamSchema,
   listProjectsQuerySchema,
   researchAiAssistSchema,
+  roleIdParamSchema,
   transferOwnershipSchema,
   updateMemberRoleSchema,
   updateMilestoneSchema,
@@ -95,7 +97,18 @@ router.patch(
   (req, res, next) => researchController.updateProject(req, res, next),
 );
 
-// Team Members, Ownership & Mentor Assignment
+// Custom Project Roles & Team Members, Ownership & Mentor Assignment
+router.post(
+  '/projects/:id/roles',
+  validate(uuidParamSchema, 'params'),
+  validate(createCustomRoleSchema, 'body'),
+  (req, res, next) => researchController.createCustomRole(req, res, next),
+);
+router.delete(
+  '/projects/:id/roles/:roleId',
+  validate(roleIdParamSchema, 'params'),
+  (req, res, next) => researchController.deleteCustomRole(req, res, next),
+);
 router.post(
   '/projects/:id/members',
   validate(uuidParamSchema, 'params'),

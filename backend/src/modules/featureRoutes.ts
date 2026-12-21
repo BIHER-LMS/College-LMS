@@ -18,7 +18,12 @@ export const FEATURE_ROUTE_MANIFEST: FeatureMountEntry[] = [
 
 export function mountFeatureRoutes(app: { use: (path: string, router: Router) => void }): void {
   for (const entry of FEATURE_ROUTE_MANIFEST) {
-    if (process.env[entry.envFlag] === 'true') {
+    // Enable research workspace unless explicitly disabled with 'false'
+    const isEnabled =
+      entry.envFlag === 'FEATURE_RESEARCH_ENABLED'
+        ? process.env[entry.envFlag] !== 'false'
+        : process.env[entry.envFlag] === 'true';
+    if (isEnabled) {
       app.use(entry.prefix, entry.router);
     }
   }

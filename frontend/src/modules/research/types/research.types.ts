@@ -22,11 +22,23 @@ export interface ResearchDirectoryUser {
   registerNumber: string | null;
 }
 
+export interface ResearchCustomRole {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string | null;
+  permissionsLevel: 'CO_AUTHOR' | 'REVIEWER';
+  createdByUid: string;
+  createdAt: string;
+}
+
 export interface ResearchProjectMember {
   id: string;
   projectId: string;
   userUid: string;
   memberRole: MemberRole;
+  customRoleId?: string | null;
+  customRoleName?: string | null;
   joinedAt: string;
   displayName: string;
   email: string;
@@ -151,6 +163,7 @@ export interface ResearchProjectSummary {
 
 export interface ResearchProjectDetail extends ResearchProjectSummary {
   abstract: string;
+  customRoles: ResearchCustomRole[];
   members: ResearchProjectMember[];
   milestones: ResearchMilestone[];
   documents: ResearchDocument[];
@@ -184,6 +197,7 @@ export interface CreateResearchProjectPayload {
   abstract: string;
   domain: string;
   departmentId?: string;
+  classId?: string | null;
   mentorFacultyUid?: string | null;
   coAuthorUids?: string[];
   seedDefaultMilestones?: boolean;

@@ -24,6 +24,7 @@ export interface ResearchState {
   departments: ResearchDepartmentOption[];
   defaultDepartmentId: string | null;
   directoryUsers: ResearchDirectoryUser[];
+  myClassStudents: ResearchDirectoryUser[];
   departmentOverview: DepartmentResearchOverview | null;
   citationLookup: CitationLookupResponse | null;
   loadingProjects: boolean;
@@ -40,6 +41,7 @@ const initialState: ResearchState = {
   departments: [],
   defaultDepartmentId: null,
   directoryUsers: [],
+  myClassStudents: [],
   departmentOverview: null,
   citationLookup: null,
   loadingProjects: false,
@@ -71,14 +73,16 @@ export const createResearchProject = createAsyncThunk(
 );
 
 export const fetchResearchLookups = createAsyncThunk('research/fetchLookups', async () => {
-  const [deptRes, dirUsers] = await Promise.all([
+  const [deptRes, dirUsers, myClassStudents] = await Promise.all([
     researchApi.getDepartments(),
     researchApi.getDirectory({ role: 'ALL' }),
+    researchApi.getDirectory({ role: 'STUDENT', myClassOnly: true }).catch(() => []),
   ]);
   return {
     departments: deptRes.departments,
     defaultDepartmentId: deptRes.defaultDepartmentId,
     directoryUsers: dirUsers,
+    myClassStudents,
   };
 });
 
@@ -157,6 +161,7 @@ const researchSlice = createSlice({
         state.departments = action.payload.departments;
         state.defaultDepartmentId = action.payload.defaultDepartmentId;
         state.directoryUsers = action.payload.directoryUsers;
+        state.myClassStudents = action.payload.myClassStudents;
       })
 
       .addCase(fetchDepartmentResearchOverview.fulfilled, (state, action) => {

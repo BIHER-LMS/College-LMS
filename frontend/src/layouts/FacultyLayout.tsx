@@ -165,7 +165,9 @@ export const FacultyLayout: React.FC = () => {
                   </NavLink>
                 );
               })}
-              {getPortalNavItems('FACULTY').map((item) => (
+              {getPortalNavItems('FACULTY')
+                .filter((item) => item.id !== 'research-workspace' || isClassIncharge)
+                .map((item) => (
                 <NavLink
                   key={item.id}
                   to={item.path}
@@ -311,7 +313,7 @@ export const FacultyLayout: React.FC = () => {
         </header>
 
         {/* Content Body - Smooth scrolling view */}
-        <main className="flex-1 p-4 lg:p-6 w-full max-w-7xl mx-auto">
+        <main className="flex-1 p-4 lg:p-6 pb-24 w-full max-w-7xl mx-auto">
           <Outlet />
         </main>
       </div>

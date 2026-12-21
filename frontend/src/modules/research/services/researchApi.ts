@@ -11,6 +11,7 @@ import type {
   ResearchAiAssistResult,
   ResearchAiMode,
   ResearchCitation,
+  ResearchCustomRole,
   ResearchDepartmentOption,
   ResearchDirectoryUser,
   ResearchDocument,
@@ -43,11 +44,13 @@ export const researchApi = {
   getDirectory(params: {
     role?: 'STUDENT' | 'FACULTY' | 'HOD' | 'ALL';
     departmentId?: string;
+    myClassOnly?: boolean;
     q?: string;
   } = {}): Promise<ResearchDirectoryUser[]> {
     const qs = new URLSearchParams();
     if (params.role) qs.set('role', params.role);
     if (params.departmentId) qs.set('departmentId', params.departmentId);
+    if (params.myClassOnly) qs.set('myClassOnly', 'true');
     if (params.q) qs.set('q', params.q);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return httpClient.get(`/research/directory${suffix}`, { skipDedupe: true });
@@ -95,9 +98,24 @@ export const researchApi = {
     return httpClient.patch(`/research/projects/${projectId}`, patch);
   },
 
+  createCustomRole(
+    projectId: string,
+    payload: { name: string; description?: string; permissionsLevel: 'CO_AUTHOR' | 'REVIEWER' },
+  ): Promise<ResearchCustomRole> {
+    return httpClient.post(`/research/projects/${projectId}/roles`, payload);
+  },
+
+  deleteCustomRole(projectId: string, roleId: string): Promise<{ deleted: boolean }> {
+    return httpClient.delete(`/research/projects/${projectId}/roles/${roleId}`);
+  },
+
   addMember(
     projectId: string,
-    payload: { userUid: string; memberRole: 'CO_AUTHOR' | 'MENTOR' | 'REVIEWER' },
+    payload: {
+      userUid: string;
+      memberRole: 'CO_AUTHOR' | 'MENTOR' | 'REVIEWER';
+      customRoleId?: string | null;
+    },
   ): Promise<ResearchProjectMember> {
     return httpClient.post(`/research/projects/${projectId}/members`, payload);
   },
@@ -106,9 +124,11 @@ export const researchApi = {
     projectId: string,
     userUid: string,
     memberRole: 'CO_AUTHOR' | 'REVIEWER',
+    customRoleId?: string | null,
   ): Promise<ResearchProjectMember> {
     return httpClient.patch(`/research/projects/${projectId}/members/${encodeURIComponent(userUid)}`, {
       memberRole,
+      ...(customRoleId !== undefined ? { customRoleId } : {}),
     });
   },
 
