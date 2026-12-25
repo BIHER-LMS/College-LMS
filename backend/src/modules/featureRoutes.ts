@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import timetableOptimizerRoutes from './timetable-optimizer/timetableOptimizer.routes';
 
 export interface FeatureMountEntry {
   prefix: string;
@@ -12,8 +13,11 @@ export interface FeatureMountEntry {
  * feature branches never collide in `backend/src/app.ts`.
  */
 export const FEATURE_ROUTE_MANIFEST: FeatureMountEntry[] = [
-  // Example once merged:
-  // { prefix: '/api/timetable-optimizer', envFlag: 'FEATURE_TIMETABLE_OPT_ENABLED', router: timetableOptimizerRoutes },
+  {
+    prefix: '/api/timetable-optimizer',
+    envFlag: 'FEATURE_TIMETABLE_OPT_ENABLED',
+    router: timetableOptimizerRoutes,
+  },
 ];
 
 export function mountFeatureRoutes(app: { use: (path: string, router: Router) => void }): void {
