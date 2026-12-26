@@ -257,9 +257,6 @@ export const StudentChatPage: React.FC = () => {
                   Online
                 </span>
               </div>
-              <p className="text-[10px] text-slate-500">
-                Deterministic live facts + Grounded Qdrant Vector & Groq AI
-              </p>
             </div>
           </div>
 

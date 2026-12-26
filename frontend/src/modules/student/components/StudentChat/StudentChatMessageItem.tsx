@@ -708,29 +708,6 @@ export const StudentChatMessageItem: React.FC<StudentChatMessageItemProps> = ({
           <div className={isUser ? 'whitespace-pre-wrap' : ''}>
             {isUser ? message.content : renderFormattedContent(message.content)}
           </div>
-
-          {/* Tools Execution Section */}
-          {!isUser && message.toolsExecuted && message.toolsExecuted.length > 0 && (
-            <div className="mt-2.5 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setToolsExpanded(!toolsExpanded)}
-                className="flex items-center gap-1.5 text-[11px] font-medium text-indigo-600 hover:text-indigo-700 transition-colors"
-              >
-                <Wrench className="w-3 h-3" />
-                <span>
-                  {toolsExpanded ? 'Hide' : 'View'} {message.toolsExecuted.length} executed backend tool
-                  {message.toolsExecuted.length > 1 ? 's' : ''}
-                </span>
-              </button>
-
-              {toolsExpanded && (
-                <div className="mt-2 space-y-2">
-                  {message.toolsExecuted.map((tool) => renderToolPreview(tool))}
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Footer timestamp and copy */}

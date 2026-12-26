@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import copilotRoutes from './copilot/copilot.routes';
 
 export interface FeatureMountEntry {
   prefix: string;
@@ -12,8 +13,7 @@ export interface FeatureMountEntry {
  * feature branches never collide in `backend/src/app.ts`.
  */
 export const FEATURE_ROUTE_MANIFEST: FeatureMountEntry[] = [
-  // Example once merged:
-  // { prefix: '/api/timetable-optimizer', envFlag: 'FEATURE_TIMETABLE_OPT_ENABLED', router: timetableOptimizerRoutes },
+  { prefix: '/api/copilot', envFlag: 'FEATURE_COPILOT_ENABLED', router: copilotRoutes },
 ];
 
 export function mountFeatureRoutes(app: { use: (path: string, router: Router) => void }): void {

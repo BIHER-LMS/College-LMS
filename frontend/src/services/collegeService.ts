@@ -360,9 +360,16 @@ export async function recordAuthedUser(user: AuthedUserRecord, token?: string): 
       }
 
       if (!response || !response.ok) {
-        const errJson = response ? await response.json().catch(() => ({})) : null;
+        const errJson = response ? await response.json().catch(() => null) : null;
         console.error('Auth sync error:', errJson || lastFetchErr);
-        const errorMsg = errJson?.error?.message || errJson?.message || lastFetchErr?.message || 'Failed to map user authentication securely.';
+        const isProxyDown =
+          response && response.status >= 500 && errJson === null;
+        const errorMsg = isProxyDown
+          ? 'Backend server is unreachable on port 4000. Please start the backend server (`npm run dev` in backend/).'
+          : errJson?.error?.message ||
+            errJson?.message ||
+            lastFetchErr?.message ||
+            'Failed to map user authentication securely.';
         throw new Error(errorMsg);
       }
 
