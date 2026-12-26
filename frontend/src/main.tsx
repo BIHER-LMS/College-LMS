@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import './index.css'
+import './modules/timetable-optimizer'
 import './modules/research'
 import App from './App.tsx'
 

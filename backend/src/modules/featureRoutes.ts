@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import timetableOptimizerRoutes from './timetable-optimizer/timetableOptimizer.routes';
 import researchRoutes from './research/research.routes';
 
 export interface FeatureMountEntry {
@@ -14,6 +15,11 @@ export interface FeatureMountEntry {
  */
 export const FEATURE_ROUTE_MANIFEST: FeatureMountEntry[] = [
   { prefix: '/api/research', envFlag: 'FEATURE_RESEARCH_ENABLED', router: researchRoutes },
+  {
+    prefix: '/api/timetable-optimizer',
+    envFlag: 'FEATURE_TIMETABLE_OPT_ENABLED',
+    router: timetableOptimizerRoutes,
+  },
 ];
 
 export function mountFeatureRoutes(app: { use: (path: string, router: Router) => void }): void {
